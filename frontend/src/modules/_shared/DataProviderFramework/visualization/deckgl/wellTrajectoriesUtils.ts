@@ -30,10 +30,18 @@ export function wellDataToGeoJson(
     for (const fullWt of wellboreTrajectoriesData) {
         const wt = createSimplifiedTrajectory(fullWt, computeDistance);
         const wellboreFeature = wellTrajectoryToGeojson(wt) as ExtendedWellFeature;
+        const last = fullWt.mdArr.length - 1;
 
         // ! The data structure in the subsurface package is not final, so this might change in a future update
         wellboreFeature.properties = {
             ...wellboreFeature.properties,
+            parentWellbore: fullWt.parentWellbore ?? undefined,
+            endMd: fullWt.mdArr[last],
+            endTvdMsl: fullWt.tvdMslArr[last],
+            horizontalDisplacement: Math.hypot(
+                fullWt.eastingArr[last] - fullWt.eastingArr[0],
+                fullWt.northingArr[last] - fullWt.northingArr[0],
+            ),
             formations: wt.formationSegments.map((wtf) => ({
                 mdEnter: wtf.mdEnter,
                 mdExit: wtf.mdExit,

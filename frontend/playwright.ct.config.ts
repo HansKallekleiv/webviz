@@ -39,6 +39,8 @@ export default defineConfig({
         /* Port to use for Playwright component endpoint. */
         ctPort: 3100,
         ctViteConfig: {
+            // Match the subsurface viewer polyfill in vite.config.ts.
+            define: { global: "globalThis" },
             plugins: [
                 plotlyWebglContextReleasePlugin(),
                 react(),

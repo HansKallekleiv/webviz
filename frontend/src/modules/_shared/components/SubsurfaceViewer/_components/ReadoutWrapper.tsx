@@ -23,6 +23,7 @@ import type { ExtendedWellFeature, LayerPickInfoWithReadout } from "@modules/_sh
 import {
     getScaledCoordinate,
     getUnscaledCoordinates,
+    getInspectedWellbore,
     isPickWithReadout,
 } from "@modules/_shared/utils/subsurfaceViewerLayers";
 
@@ -376,9 +377,14 @@ export function ReadoutWrapper(props: ReadoutWrapperProps): React.ReactNode {
                 return;
             }
 
+            if (ctx.selections) {
+                const well = getInspectedWellbore(newPickInfoDict[hoveredViewPort.id] ?? []);
+                if (well) ctx.selections.inspectWellbore(well);
+            }
             onPickingInfoChange?.(newPickInfoDict, hoveredViewPort.id);
         },
         [
+            ctx.selections,
             collectReadoutInformationFromAllViewports,
             debouncedMultiViewPicking,
             clearReadout,

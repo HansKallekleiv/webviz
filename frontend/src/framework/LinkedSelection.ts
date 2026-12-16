@@ -4,8 +4,24 @@ import { isEqual, uniqWith } from "lodash-es";
 
 export type EnsembleMember = { ensemble: string; realization: number };
 export type ZoneSelection = { ensemble: string; zone: string };
+export type InspectedWellbore = {
+    uuid: string;
+    name: string;
+    purpose?: string;
+    status?: string;
+    md?: number;
+    tvd?: number;
+    parentWellbore?: string;
+    endMd?: number;
+    endTvdMsl?: number;
+    horizontalDisplacement?: number;
+    perforations?: number;
+    screens?: number;
+};
 export type MemberReadout = {
-    group: "2D Viewer" | "Inplace Volumes" | "Simulation Time Series";
+    group: string;
+    heading: string;
+    detailsOnly?: boolean;
     provider?: string;
     description?: string;
     timeRole?: "Active" | "Hover";
@@ -46,6 +62,21 @@ export class LinkedSelection<T> {
 }
 
 export class DashboardSelections {
+    private wellbore?: InspectedWellbore;
+    readonly inspectedWellbore = new LinkedSelection<InspectedWellbore>();
+    private inspectorVisible = false;
+
+    setInspectorVisible(visible: boolean) {
+        this.inspectorVisible = visible;
+        this.inspectedWellbore.publish("inspector", visible && this.wellbore ? [this.wellbore] : []);
+    }
+
+    inspectWellbore(wellbore?: InspectedWellbore) {
+        if (!this.inspectorVisible) return;
+        this.wellbore = wellbore;
+        this.inspectedWellbore.publish("inspector", wellbore ? [wellbore] : []);
+    }
+
     readonly inspectorFocus = new LinkedSelection<MemberReadout>();
     readonly members = new LinkedSelection<EnsembleMember>();
     readonly zones = new LinkedSelection<ZoneSelection>();

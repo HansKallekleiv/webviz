@@ -1,6 +1,11 @@
 import type React from "react";
 
-import { type DashboardSelections, useInspectorFocus, usePublishSelection } from "@framework/LinkedSelection";
+import {
+    type DashboardSelections,
+    useInspectorFocus,
+    usePublishSelection,
+    useSelection,
+} from "@framework/LinkedSelection";
 import { useEnsembleSet } from "@framework/WorkbenchSession";
 import {
     collectGridMembers,
@@ -262,6 +267,7 @@ export function VisualizationAssemblerWrapper(props: VisualizationAssemblerWrapp
     const contexts: Record<string, string[]> = {};
     const source = props.viewContext.getInstanceIdString();
     const focused = useInspectorFocus(props.selections, source);
+    const [wellbore] = useSelection(props.selections.inspectedWellbore);
     const focusedViews: string[] = [];
     usePublishSelection(props.selections.readouts, source, mapReadouts(selection, source));
     usePublishSelection(
@@ -287,6 +293,7 @@ export function VisualizationAssemblerWrapper(props: VisualizationAssemblerWrapp
         <DpfSubsurfaceViewerWrapper
             {...props}
             visualizationMode="2D"
+            inspectedWellboreUuid={wellbore?.uuid}
             viewContexts={contexts}
             focusedViews={focusedViews}
             visualizationAssemblerProduct={{ ...assemblerProduct, children }}

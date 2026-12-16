@@ -103,7 +103,24 @@ export class WebvizWellsLayer extends WellsLayer {
             } as GeoJsonLayerProps),
         );
 
-        return [newTrajectoryLayer, ...layers.filter((layer) => layer !== trajectoryLayer)];
+        const uuid = "inspectedWellboreUuid" in this.props && this.props.inspectedWellboreUuid;
+        const inspected =
+            typeof uuid === "string" &&
+            this.state.data?.features.find(({ properties }) => "uuid" in properties && properties.uuid === uuid);
+        // Keep the trajectory's depth and flow filters, with the original color visible over the halo.
+        const halo =
+            inspected &&
+            newTrajectoryLayer.clone({
+                id: `${fullTrajectorySubLayerId}-inspected`,
+                data: [inspected],
+                pickable: false,
+                getLineColor: [147, 51, 234, 210],
+                getFillColor: [147, 51, 234, 210],
+                lineWidthMinPixels: 9,
+                lineWidthMaxPixels: 12,
+                pointRadiusMinPixels: 6,
+            });
+        return [halo, newTrajectoryLayer, ...layers.filter((layer) => layer !== trajectoryLayer)];
     }
 
     getPickingInfo({ info, sourceLayer }: GetPickingInfoParams): LayerPickInfoWithReadout<WellFeature> {

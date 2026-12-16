@@ -10,6 +10,7 @@ import { getEnsembleIdentFromString } from "@framework/utils/ensembleIdentUtils"
 import { timestampUtcMsToCompactIsoString } from "@framework/utils/timestampUtils";
 import { useElementSize } from "@lib/hooks/useElementSize";
 import { makeDistinguishableEnsembleDisplayName } from "@modules/_shared/ensembleNameUtils";
+import { formatNumber } from "@modules/_shared/utils/numberFormatting";
 import { Inspector } from "@modules/Inspector/Inspector";
 
 const PANEL_ID = "dashboard-inspector";
@@ -25,6 +26,7 @@ type InspectorPanelProps = {
 };
 
 function InspectionSummary({ selections, hoverService, ensembleSet }: InspectorPanelProps) {
+    const [well] = useSelection(selections.inspectedWellbore);
     const members = useSelection(selections.members);
     const hovered = useHoverValue(HoverTopic.ENSEMBLE_MEMBER, hoverService, PANEL_ID);
     const time = useHoverValue(HoverTopic.TIMESTAMP, hoverService, PANEL_ID);
@@ -39,6 +41,7 @@ function InspectionSummary({ selections, hoverService, ensembleSet }: InspectorP
     return (
         <span className="text-neutral-subtle truncate text-xs font-normal">
             {[
+                well?.name,
                 members.map(label).join(", "),
                 time == null ? null : timestampUtcMsToCompactIsoString(time),
                 hovered ? `${locked ? "Locked" : "Hover"}: ${label(hovered)}` : locked ? "Locked" : null,
@@ -49,8 +52,99 @@ function InspectionSummary({ selections, hoverService, ensembleSet }: InspectorP
     );
 }
 
+function WellboreDetails({ selections }: { selections: DashboardSelections }) {
+    const [well] = useSelection(selections.inspectedWellbore);
+    const [width, setWidth] = React.useState(30);
+    const id = React.useId();
+    if (!well) return null;
+
+    function resize(percent: number) {
+        setWidth(Math.max(20, Math.min(70, Math.round(percent))));
+    }
+
+    function metres(value?: number) {
+        return value != null && Number.isFinite(value) ? formatNumber(value, { unit: "m" }) : undefined;
+    }
+    const fields = [
+        ["MD at pick", metres(well.md)],
+        ["TVD at pick", metres(well.tvd)],
+        ["End MD", metres(well.endMd)],
+        ["End TVD MSL", metres(well.endTvdMsl)],
+        ["Horizontal offset", metres(well.horizontalDisplacement)],
+        ["Parent bore", well.parentWellbore],
+        ["Perforations", well.perforations || undefined],
+        ["Screens", well.screens || undefined],
+    ];
+    return (
+        <>
+            <div
+                role="separator"
+                aria-label="Resize wellbore details"
+                aria-controls={id}
+                aria-orientation="vertical"
+                aria-valuemin={20}
+                aria-valuemax={70}
+                aria-valuenow={width}
+                tabIndex={0}
+                className="bg-neutral-subtle hover:bg-accent-strong focus-visible:bg-accent-strong w-1 shrink-0 cursor-col-resize touch-none"
+                onPointerDown={(event) => {
+                    if (event.button === 0 && event.isPrimary) event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerMove={(event) => {
+                    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                    const bounds = event.currentTarget.parentElement?.getBoundingClientRect();
+                    if (bounds?.width) resize(((bounds.right - event.clientX) / bounds.width) * 100);
+                }}
+                onKeyDown={(event) => {
+                    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                    event.preventDefault();
+                    resize(width + (event.key === "ArrowLeft" ? 5 : -5));
+                }}
+            />
+            <section
+                id={id}
+                aria-label="Wellbore details"
+                className="shrink-0 overflow-auto text-xs"
+                style={{ width: `${width}%` }}
+            >
+                <div className="bg-neutral-canvas gap-xs px-xs sticky top-0 flex h-6 items-center">
+                    <span aria-hidden className="size-2 shrink-0 rounded-full bg-[#9333ea]" />
+                    <span className="text-neutral-subtle">Wellbore</span>
+                    <strong className="grow truncate" title={well.name}>
+                        {well.name}
+                    </strong>
+                    <button
+                        type="button"
+                        aria-label="Dismiss wellbore"
+                        className="hover:bg-neutral-subtle cursor-pointer"
+                        onClick={() => selections.inspectWellbore()}
+                    >
+                        <Close fontSize="small" />
+                    </button>
+                </div>
+                <div className="px-xs pt-1 capitalize">{[well.purpose, well.status].filter(Boolean).join(" · ")}</div>
+                <dl className="p-xs grid grid-cols-[repeat(auto-fit,minmax(min(100%,175px),1fr))] gap-x-4 gap-y-1 tabular-nums">
+                    {fields.map(
+                        ([label, value]) =>
+                            value && (
+                                <div key={label} className="flex justify-between gap-1">
+                                    <dt className="text-neutral-subtle">{label}</dt>
+                                    <dd className="text-right break-words">{value}</dd>
+                                </div>
+                            ),
+                    )}
+                </dl>
+            </section>
+        </>
+    );
+}
+
 export function InspectorPanel(props: InspectorPanelProps) {
     const { state, onChange, selections, hoverService, ensembleSet } = props;
+    React.useEffect(() => {
+        selections.setInspectorVisible(true);
+        return () => selections.setInspectorVisible(false);
+    }, [selections]);
     const locked = React.useSyncExternalStore(hoverService.subscribeToLock, hoverService.isInspectionLocked);
     const { height: available } = useElementSize(props.containerRef);
     const maximum = available ? Math.floor(available / 2) : state.height;
@@ -140,12 +234,17 @@ export function InspectorPanel(props: InspectorPanelProps) {
             </div>
             <div id={contentId} className="min-h-0 flex-1" hidden={!state.expanded}>
                 {state.expanded && (
-                    <Inspector
-                        selections={selections}
-                        hoverService={hoverService}
-                        moduleInstanceId={PANEL_ID}
-                        ensembleSet={ensembleSet}
-                    />
+                    <div className="flex h-full">
+                        <div className="min-w-0 flex-1">
+                            <Inspector
+                                selections={selections}
+                                hoverService={hoverService}
+                                moduleInstanceId={PANEL_ID}
+                                ensembleSet={ensembleSet}
+                            />
+                        </div>
+                        <WellboreDetails selections={selections} />
+                    </div>
                 )}
             </div>
         </section>

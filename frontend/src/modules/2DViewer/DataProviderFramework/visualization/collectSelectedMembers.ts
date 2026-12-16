@@ -65,6 +65,8 @@ export function mapReadouts(data: SelectionData, source: string): MemberReadout[
                 ? [
                       {
                           group: "2D Viewer",
+                          heading: "Map layers",
+                          detailsOnly: true,
                           source,
                           provider: id,
                           member: { ensemble: member.ensemble.toString(), realization: member.realization },

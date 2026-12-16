@@ -167,7 +167,15 @@ export class PlotBuilder {
      */
     build(height: number, width: number, options?: PlotBuilderOptions, links?: MemberLinks): React.ReactNode {
         const figure = this.buildFigure(height, width, options ?? {});
-        if (links) return <LinkedMemberPlot links={links} layout={figure.makeLayout()} data={figure.makeData()} />;
+        if (links)
+            return (
+                <LinkedMemberPlot
+                    readoutHeading="Inplace Volumes"
+                    links={links}
+                    layout={figure.makeLayout()}
+                    data={figure.makeData()}
+                />
+            );
         return <Plot layout={figure.makeLayout()} data={figure.makeData()} />;
     }
 

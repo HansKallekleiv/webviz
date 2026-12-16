@@ -37,6 +37,21 @@ function distanceXY(
 
 describe("wellTrajectoriesUtils", () => {
     describe("wellDataToGeoJson", () => {
+        test("keeps the endpoint and net horizontal offset for a deviated trajectory", () => {
+            const trajectory = makeTrajectory({
+                eastingArr: [100, 120, 103],
+                northingArr: [200, 210, 204],
+                tvdMslArr: [0, 40, 35],
+                parentWellbore: "A-1",
+            });
+            expect(wellDataToGeoJson([trajectory], distanceXY).features[0].properties).toMatchObject({
+                endMd: 100,
+                endTvdMsl: 35,
+                horizontalDisplacement: 5,
+                parentWellbore: "A-1",
+            });
+        });
+
         test("maps formation segments to formations[] with FORMATION_FILTER_NAME", () => {
             const trajectory = makeTrajectory({
                 formationSegments: [{ mdEnter: 10, mdExit: 20 }] as DrilledWellboreTrajectoryData["formationSegments"],

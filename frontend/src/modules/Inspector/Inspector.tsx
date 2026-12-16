@@ -13,7 +13,13 @@ function memberKey(member: EnsembleMember) {
 }
 
 function columnKey(item: MemberReadout) {
-    return JSON.stringify([item.group, item.quantity, item.unit, item.timeRole, item.context]);
+    return JSON.stringify([
+        item.group,
+        item.quantity,
+        item.unit,
+        item.timeRole,
+        item.timeRole === "Hover" ? null : item.context,
+    ]);
 }
 
 type Column = {
@@ -29,16 +35,12 @@ function makeGroups(items: readonly MemberReadout[], selected: Set<string>, deta
     const scales = new Map<string, { priority: number; magnitude: number }>();
     const scaleKey = (item: MemberReadout) => JSON.stringify([item.group, item.quantity, item.unit]);
     for (const item of items) {
-        if (!details && item.group === "2D Viewer") continue;
-        const label = item.timeRole
-            ? `${item.timeRole} · ${item.context}`
-            : item.group === "Inplace Volumes"
-              ? "Initial"
-              : item.group;
-        let group = groups.get(label);
+        if (!details && item.detailsOnly) continue;
+        const groupKey = JSON.stringify([item.group, item.timeRole, item.timeRole === "Active" ? item.context : null]);
+        let group = groups.get(groupKey);
         if (!group) {
             group = new Map();
-            groups.set(label, group);
+            groups.set(groupKey, group);
         }
         const key = columnKey(item);
         let column = group.get(key);
@@ -64,7 +66,7 @@ function makeGroups(items: readonly MemberReadout[], selected: Set<string>, deta
         }
     }
     return [...groups]
-        .map(([label, group]) => {
+        .map(([key, group]) => {
             const columns = [...group.values()];
             for (const column of columns) {
                 const scale = scales.get(scaleKey(column.sample));
@@ -75,15 +77,14 @@ function makeGroups(items: readonly MemberReadout[], selected: Set<string>, deta
                 }
             }
             const sample = columns[0].sample;
-            const order =
-                sample.group === "Inplace Volumes"
-                    ? 0
-                    : sample.group === "2D Viewer"
-                      ? 3
-                      : sample.timeRole === "Hover"
-                        ? 2
-                        : 1;
-            return { label, columns, order };
+            const order = sample.detailsOnly
+                ? 3
+                : sample.timeRole === "Hover"
+                  ? 2
+                  : sample.timeRole === "Active"
+                    ? 1
+                    : 0;
+            return { key, label: sample.heading, columns, order };
         })
         .sort((a, b) => a.order - b.order);
 }
@@ -264,10 +265,11 @@ export function Inspector({
                         </th>
                         {groups.map((group) => (
                             <th
-                                key={group.label}
+                                key={group.key}
                                 scope="colgroup"
                                 colSpan={group.columns.length}
-                                className="border-neutral-subtle px-xs text-neutral-subtle border-l text-xs font-normal"
+                                className="border-neutral-subtle px-xs text-neutral-subtle truncate border-l text-xs font-normal"
+                                title={group.label}
                             >
                                 {group.label}
                             </th>
@@ -286,12 +288,16 @@ export function Inspector({
                                 {sample.quantity}{" "}
                                 <span className="text-neutral-subtle text-xs font-normal">{unit}</span>
                                 {(details ||
-                                    (sample.group === "Inplace Volumes" &&
+                                    (!sample.timeRole &&
+                                        !sample.detailsOnly &&
                                         columns.some(
-                                            (other) => other.key !== key && other.sample.quantity === sample.quantity,
+                                            (other) =>
+                                                other.key !== key &&
+                                                other.sample.group === sample.group &&
+                                                other.sample.quantity === sample.quantity,
                                         ))) && (
                                     <div className="text-neutral-subtle line-clamp-2 text-xs font-normal break-words">
-                                        {sample.description ?? sample.context}
+                                        {sample.description ?? (sample.timeRole ? null : sample.context)}
                                     </div>
                                 )}
                             </th>

@@ -1,42 +1,26 @@
 import type { PickingInfo } from "@deck.gl/core";
 import type { WellFeature as BaseWellFeature, LayerPickInfo } from "@webviz/subsurface-viewer";
 import type { ColormapLayer } from "@webviz/subsurface-viewer/dist/layers";
-import { WellMarkersLayer } from "@webviz/subsurface-viewer/dist/layers";
+import { WellMarkersLayer, WellsLayer } from "@webviz/subsurface-viewer/dist/layers";
 import type { MarkerData } from "@webviz/subsurface-viewer/dist/layers/wells/layers/flatWellMarkersLayer";
 import { FlatWellMarkersLayer } from "@webviz/subsurface-viewer/dist/layers/wells/layers/flatWellMarkersLayer";
-import type {
-    GeoJsonWellProperties as BaseWellProperties,
-    PerforationProperties,
-    WellsPickInfo,
-} from "@webviz/subsurface-viewer/dist/layers/wells/types";
+import type { PerforationProperties, WellsPickInfo } from "@webviz/subsurface-viewer/dist/layers/wells/types";
 import { isNaN } from "lodash-es";
 
+import type { InspectedWellbore } from "@framework/LinkedSelection";
 import type { FlowDataColors } from "@framework/types/wellbore";
 import { InjectionPhase, ProductionPhase } from "@framework/types/wellbore";
 
 import type { CategoricalReadout, ReadoutProperty } from "../components/Readout/types";
-import type { DrilledWellboreTrajectoryData } from "../DataProviderFramework/dataProviders/implementations/DrilledWellboreTrajectoriesProvider";
+import type { ExtendedWellFeatureProperties as TrajectoryProperties } from "../types/geojson";
 
 import { formatNumber } from "./numberFormatting";
 import type { InjectionReadoutValue, ProductionReadoutValue } from "./subsurfaceViewer/FlowDataReadout";
 import { renderInjectionReadout, renderProductionReadout } from "./subsurfaceViewer/FlowDataReadout";
 
-export type ExtendedWellFeatureProperties = BaseWellProperties & {
-    uuid: string;
-    uwi: string;
-
+export type ExtendedWellFeatureProperties = TrajectoryProperties & {
     // Overrides md in base type to be a length 1 array
     md: [number[]];
-
-    // Styling
-    lineWidth: number;
-    wellHeadSize: number;
-
-    // "Rich" info
-    status?: DrilledWellboreTrajectoryData["wellboreStatus"];
-    purpose?: DrilledWellboreTrajectoryData["wellborePurpose"];
-    injectionData?: DrilledWellboreTrajectoryData["injectionData"];
-    productionData?: DrilledWellboreTrajectoryData["productionData"];
 };
 
 export type ExtendedWellFeature = BaseWellFeature & { properties: ExtendedWellFeatureProperties };
@@ -67,6 +51,33 @@ export function getWellFeatureFromSubLayerData(pick: LayerPickInfoWithReadout<Ex
     }
 
     return pick.object;
+}
+
+export function getInspectedWellbore(picks: PickingInfo[]): InspectedWellbore | undefined {
+    for (const pick of picks) {
+        if (!(pick.layer instanceof WellsLayer) || !isPickWithReadout<ExtendedWellFeature>(pick)) continue;
+        const well = getWellFeatureFromSubLayerData(pick)?.properties;
+        if (!well?.uuid) continue;
+        const properties = pick.readout?.properties;
+        const depth = (name: string) => {
+            const value = properties?.find((property) => property.name === name)?.value;
+            return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+        };
+        return {
+            uuid: well.uuid,
+            name: well.name,
+            purpose: well.purpose,
+            status: well.status,
+            md: depth("MD"),
+            tvd: depth("TVD"),
+            parentWellbore: well.parentWellbore,
+            endMd: well.endMd,
+            endTvdMsl: well.endTvdMsl,
+            horizontalDisplacement: well.horizontalDisplacement,
+            perforations: well.perforations?.length,
+            screens: well.screens?.length,
+        };
+    }
 }
 
 function getGroupNameFromPickInfo(info: LayerPickInfo<unknown>): string {

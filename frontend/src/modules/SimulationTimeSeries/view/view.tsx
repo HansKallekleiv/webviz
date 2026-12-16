@@ -164,6 +164,13 @@ export const View = ({ viewContext, workbenchSettings, hoverService, selections 
 
             return (
                 <LinkedMemberPlot
+                    readoutHeading={({ timeRole, context }) =>
+                        timeRole === "Active"
+                            ? `Display date · ${context}`
+                            : context
+                              ? `Cursor date · ${context}`
+                              : "Hover a time series"
+                    }
                     links={{
                         selections,
                         hoverService,

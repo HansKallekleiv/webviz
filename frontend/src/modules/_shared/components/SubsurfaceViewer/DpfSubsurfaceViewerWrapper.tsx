@@ -6,6 +6,7 @@ import type { BoundingBox2D, BoundingBox3D, ViewStateType } from "@webviz/subsur
 import { AxesLayer, Grid3DLayer, MapLayer } from "@webviz/subsurface-viewer/dist/layers";
 
 import type { HoverService } from "@framework/HoverService";
+import type { DashboardSelections } from "@framework/LinkedSelection";
 import type { ViewContext } from "@framework/ModuleContext";
 import { useStatusWriter } from "@framework/StatusWriter";
 import type { WorkbenchSession } from "@framework/WorkbenchSession";
@@ -43,6 +44,7 @@ import { InteractionWrapper } from "./_components/InteractionWrapper";
 import { mergeLayersOfViews } from "./_utils/mergeLayersOfViews";
 
 export type DpfSubsurfaceViewerContextType = {
+    selections?: DashboardSelections;
     visualizationMode: "2D" | "3D";
     viewState?: ViewStateType;
     getInitialVerticalScale?: () => number;
@@ -69,6 +71,8 @@ export function useDpfSubsurfaceViewerContext() {
 }
 
 export type DpfSubsurfaceViewerWrapperProps = {
+    selections?: DashboardSelections;
+    inspectedWellboreUuid?: string;
     viewContexts?: Record<string, string[]>;
     focusedViews?: string[];
     visualizationMode: "2D" | "3D";
@@ -261,7 +265,13 @@ export function DpfSubsurfaceViewerWrapper(props: DpfSubsurfaceViewerWrapperProp
         // Cloned, as the layer instances come from the assembler's cache and may already have been used, and
         // finalized, by the viewer that was replaced on the last field change - deck.gl needs a fresh instance per
         // viewer. Cloning is shallow, and deck.gl matches layers by id, so nothing is recomputed.
-        finalLayers.push(...deckGlLayers.map((layer) => layer.clone({})));
+        finalLayers.push(
+            ...deckGlLayers.map((layer) =>
+                layer.clone(
+                    layer instanceof WebvizWellsLayer ? { inspectedWellboreUuid: props.inspectedWellboreUuid } : {},
+                ),
+            ),
+        );
     }
 
     const handleViewStateChange = React.useCallback(

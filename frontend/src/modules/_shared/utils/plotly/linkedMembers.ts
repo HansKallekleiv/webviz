@@ -55,7 +55,7 @@ export function indicateMembers(
     const overlays: Data[] = [];
     const hoverCurves: Data[] = [];
     const focusedAxes = new Set<string>();
-    const readouts: MemberReadout[] = [];
+    const readouts: Omit<MemberReadout, "heading">[] = [];
     if (!selected.length && !hovered) return { data, readouts, hoverCurves };
     const state = (member: EnsembleMember) => {
         if (selected.some((item) => sameMember(item, member))) return "selected";
@@ -70,10 +70,10 @@ export function indicateMembers(
             if (!indication || (trace.type !== "scatter" && trace.type !== "scattergl")) continue;
             if (meta.vector && Array.isArray(trace.x)) {
                 const member = { ensemble: meta.ensemble, realization: meta.realization };
-                const times = new Set([activeTime, hoverTime]);
-                for (const time of times) {
-                    if (time == null) continue;
-                    const index = trace.x.findIndex((x) => x === time);
+                for (const timeRole of ["Active", "Hover"] as const) {
+                    const time = timeRole === "Active" ? activeTime : hoverTime;
+                    if (timeRole === "Active" && time == null) continue;
+                    const index = time == null ? -1 : trace.x.findIndex((x) => x === time);
                     const value = trace.y?.[index];
                     readouts.push({
                         group: "Simulation Time Series",
@@ -82,21 +82,14 @@ export function indicateMembers(
                         source,
                         member,
                         quantity: meta.vector,
-                        timeRole: time === activeTime ? "Active" : "Hover",
-                        context: timestampUtcMsToCompactIsoString(time),
-                        value: typeof value === "number" && Number.isFinite(value) ? value : "No sample",
-                    });
-                }
-                if (activeTime == null && hoverTime == null) {
-                    readouts.push({
-                        group: "Simulation Time Series",
-                        description: meta.description,
-                        unit: meta.unit,
-                        source,
-                        member,
-                        quantity: meta.vector,
-                        context: "Time series",
-                        value: "Hover a date",
+                        timeRole,
+                        context: time == null ? "" : timestampUtcMsToCompactIsoString(time),
+                        value:
+                            time == null
+                                ? "—"
+                                : typeof value === "number" && Number.isFinite(value)
+                                  ? value
+                                  : "No sample",
                     });
                 }
             }
@@ -145,7 +138,7 @@ export function indicateMembers(
             }
             const percentile = (100 * rank) / count;
             if (meta.result) {
-                const row: MemberReadout = {
+                const row: Omit<MemberReadout, "heading"> = {
                     group: "Inplace Volumes",
                     unit,
                     source,

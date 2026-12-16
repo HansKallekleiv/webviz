@@ -6,6 +6,10 @@ import type {
 import type { DrilledWellboreTrajectoryData } from "../DataProviderFramework/dataProviders/implementations/DrilledWellboreTrajectoriesProvider";
 
 export type ExtendedWellFeatureProperties = BaseWellProperties & {
+    parentWellbore?: string;
+    endMd?: number;
+    endTvdMsl?: number;
+    horizontalDisplacement?: number;
     uuid: string;
     uwi: string;
 

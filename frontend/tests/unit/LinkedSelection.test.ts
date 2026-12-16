@@ -145,5 +145,8 @@ test("active and hovered timestamps remain independent and never substitute a ne
         { value: 2, unit: "Sm³", timeRole: "Hover" },
     ]);
     expect(read(500)).toMatchObject([{ value: 1 }, { value: "No sample" }]);
-    expect(read(0)).toHaveLength(1);
+    expect(read(0)).toMatchObject([
+        { value: 1, timeRole: "Active" },
+        { value: 1, timeRole: "Hover" },
+    ]);
 });
