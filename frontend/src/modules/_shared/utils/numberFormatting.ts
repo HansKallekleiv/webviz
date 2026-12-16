@@ -42,7 +42,7 @@ const SI_PREFIXES: readonly [number, string][] = [
     [1e-15, "f"],
 ];
 
-const BASE_AND_LARGER_SI_PREFIXES = SI_PREFIXES.filter(([factor]) => factor >= 1);
+export const BASE_AND_LARGER_SI_PREFIXES = SI_PREFIXES.filter(([factor]) => factor >= 1);
 
 const BINARY_PREFIXES: readonly [number, string][] = [
     [2 ** 50, "Pi"],

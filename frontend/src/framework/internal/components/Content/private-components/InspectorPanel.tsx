@@ -51,6 +51,7 @@ function InspectionSummary({ selections, hoverService, ensembleSet }: InspectorP
 
 export function InspectorPanel(props: InspectorPanelProps) {
     const { state, onChange, selections, hoverService, ensembleSet } = props;
+    const locked = React.useSyncExternalStore(hoverService.subscribeToLock, hoverService.isInspectionLocked);
     const { height: available } = useElementSize(props.containerRef);
     const maximum = available ? Math.floor(available / 2) : state.height;
     const minimum = Math.min(MIN_HEIGHT, maximum);
@@ -120,7 +121,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 >
                     {state.expanded ? <ExpandMore fontSize="small" /> : <ExpandLess fontSize="small" />}
                     Inspector
-                    {!state.expanded && <InspectionSummary {...props} />}
+                    {state.expanded ? (
+                        <span aria-hidden className="text-neutral-subtle text-xs font-normal">
+                            {locked ? "Release Ctrl to resume" : "Hold Ctrl to lock"}
+                        </span>
+                    ) : (
+                        <InspectionSummary {...props} />
+                    )}
                 </button>
                 <button
                     type="button"

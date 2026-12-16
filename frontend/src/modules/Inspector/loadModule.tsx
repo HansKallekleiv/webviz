@@ -24,9 +24,9 @@ module.settingsFC = function Settings() {
         <div className="p-sm text-body-base">
             Show a realization surface or grid in 2D Viewer, or hover a curve or realization point. Hold Ctrl while
             hovering to keep the realization and date in view as you move the pointer. Release Ctrl to resume live
-            inspection. Hover a column to locate its realization, a row label to locate contributing views, or a value
-            to highlight its source. Expand Sources and filters to check the comparison context. The Inspector reads the
-            plotted data without making additional requests. Percentiles use ascending rank in the displayed
+            inspection. Hover a row label to locate its realization, a column heading to locate contributing views, or a
+            value to highlight its source. Expand Sources and filters to check the comparison context. The Inspector
+            reads the plotted data without making additional requests. Percentiles use ascending rank in the displayed
             distribution, with ties at their midpoint.
         </div>
     );

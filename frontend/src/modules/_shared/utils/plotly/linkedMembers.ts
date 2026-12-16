@@ -82,11 +82,9 @@ export function indicateMembers(
                         source,
                         member,
                         quantity: meta.vector,
-                        context: `${time === activeTime ? "Active" : "Hover"} · ${timestampUtcMsToCompactIsoString(time)}`,
-                        value:
-                            typeof value === "number" && Number.isFinite(value)
-                                ? formatReadout(value, meta.unit)
-                                : "No sample",
+                        timeRole: time === activeTime ? "Active" : "Hover",
+                        context: timestampUtcMsToCompactIsoString(time),
+                        value: typeof value === "number" && Number.isFinite(value) ? value : "No sample",
                     });
                 }
                 if (activeTime == null && hoverTime == null) {
@@ -154,7 +152,7 @@ export function indicateMembers(
                     member,
                     quantity: meta.result,
                     context: meta.context ?? "",
-                    value: formatted,
+                    value,
                 };
                 readouts.push({ ...row, percentile });
             }

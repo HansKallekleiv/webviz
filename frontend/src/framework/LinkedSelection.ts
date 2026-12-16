@@ -8,13 +8,14 @@ export type MemberReadout = {
     group: "2D Viewer" | "Inplace Volumes" | "Simulation Time Series";
     provider?: string;
     description?: string;
+    timeRole?: "Active" | "Hover";
     percentile?: number;
     unit?: string;
     source: string;
     member: EnsembleMember;
     quantity: string;
     context: string;
-    value: string;
+    value: string | number;
 };
 
 export class LinkedSelection<T> {

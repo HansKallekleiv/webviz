@@ -26,6 +26,40 @@ const members = [
 const layout = { width: 430, height: 300, showlegend: false };
 const ensembleSet = new EnsembleSet([]);
 
+export function ComparisonHarness() {
+    const [links] = React.useState(() => ({ selections: new DashboardSelections(), hoverService: new HoverService() }));
+    const displayed = Array.from({ length: 20 }, (_, i) => ({
+        ensemble: new RegularEnsembleIdent(
+            "12345678-1234-4321-8123-123456789abc",
+            `very-long-ensemble-${i}`,
+        ).toString(),
+        realization: 0,
+    }));
+    usePublishSelection(links.selections.members, "maps", displayed);
+    usePublishSelection(
+        links.selections.readouts,
+        "series",
+        displayed.flatMap((member) => {
+            const item = {
+                group: "Simulation Time Series" as const,
+                member,
+                source: "series",
+                quantity: "FGIP",
+                unit: "Sm³",
+            };
+            return [
+                { ...item, timeRole: "Active" as const, context: "2020-01-01", value: 911e6 },
+                { ...item, timeRole: "Hover" as const, context: "2021-01-01", value: 1117e6 },
+            ];
+        }),
+    );
+    return (
+        <div style={{ width: 430, height: 180 }}>
+            <Inspector {...links} moduleInstanceId="inspector" ensembleSet={ensembleSet} />
+        </div>
+    );
+}
+
 const samples = Array.from({ length: 200 }, (_, i) => Date.UTC(2020, 0, i + 1));
 const curves: Plotly.Data[] = Array.from({ length: 100 }, (_, realization) => ({
     type: "scattergl",

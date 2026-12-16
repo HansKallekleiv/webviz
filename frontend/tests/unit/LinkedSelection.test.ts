@@ -140,7 +140,10 @@ test("active and hovered timestamps remain independent and never substitute a ne
         meta: { ...selected, vector: "FOPT", unit: "Sm³" },
     };
     const read = (time: number) => indicateMembers([curve], [selected], null, "series", 0, time).readouts;
-    expect(read(1000)).toMatchObject([{ value: "1 Sm³" }, { value: "2 Sm³" }]);
-    expect(read(500)).toMatchObject([{ value: "1 Sm³" }, { value: "No sample" }]);
+    expect(read(1000)).toMatchObject([
+        { value: 1, unit: "Sm³", timeRole: "Active" },
+        { value: 2, unit: "Sm³", timeRole: "Hover" },
+    ]);
+    expect(read(500)).toMatchObject([{ value: 1 }, { value: "No sample" }]);
     expect(read(0)).toHaveLength(1);
 });

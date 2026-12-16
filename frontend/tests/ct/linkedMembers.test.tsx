@@ -1,6 +1,36 @@
 import { expect, test } from "@playwright/experimental-ct-react";
 
-import { HoverLoadHarness, InspectorDockHarness, LinkedMemberHarness } from "./support/LinkedMemberHarness";
+import {
+    ComparisonHarness,
+    HoverLoadHarness,
+    InspectorDockHarness,
+    LinkedMemberHarness,
+} from "./support/LinkedMemberHarness";
+
+test("comparison keeps identities and hover visible while scrolling, with common units across dates", async ({
+    mount,
+    page,
+}) => {
+    await mount(<ComparisonHarness />);
+    const table = page.getByRole("table");
+    const first = table.getByRole("row").filter({ hasText: "very-long-ensemble-0" });
+    await expect(first.getByRole("cell")).toHaveText(["R0", "911", "1117"]);
+    await expect(table.getByRole("columnheader", { name: "FGIP MSm³" })).toHaveCount(2);
+    await expect(table.getByRole("columnheader", { name: /Active · 2020/ })).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: /Hover · 2021/ })).toBeVisible();
+    const resize = table.getByRole("separator");
+    await resize.press("ArrowRight");
+    await expect(resize).toHaveAttribute("aria-valuenow", "208");
+    const real = first.getByRole("cell", { name: "R0" });
+    const preview = table.getByRole("rowheader", { name: /Hovered/ });
+    const x = (await real.boundingBox())?.x;
+    const y = (await preview.boundingBox())?.y;
+    await table.evaluate((el) => el.parentElement!.scrollTo(100, 100));
+    expect(await table.evaluate((el) => el.parentElement!.scrollLeft)).toBe(100);
+    expect(await table.evaluate((el) => el.parentElement!.scrollTop)).toBe(100);
+    await expect.poll(async () => (await real.boundingBox())?.x).toBe(x);
+    expect((await preview.boundingBox())?.y).toBe(y);
+});
 
 test("member and date hover do not redraw a dense WebGL plot", async ({ mount, page }) => {
     test.setTimeout(30000);
@@ -13,7 +43,7 @@ test("member and date hover do not redraw a dense WebGL plot", async ({ mount, p
     await expect(counter).toHaveText(/\d+/);
     const start = await counter.innerText();
     await repeat.click();
-    await expect(page.getByRole("columnheader", { name: /R17/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Hovered/ })).toContainText("R17");
     await expect(markers).toHaveCount(2);
     const initialVolumeRenders = await volumeCounter.innerText();
     const curve = page.locator('div[aria-hidden="true"] svg path[stroke-dasharray]');
@@ -28,7 +58,7 @@ test("member and date hover do not redraw a dense WebGL plot", async ({ mount, p
     expect(await counter.innerText()).toBe(start);
     expect(await volumeCounter.innerText()).toBe(initialVolumeRenders);
     await page.getByRole("button", { name: "Change hover" }).click();
-    await expect(page.getByRole("columnheader", { name: /R25/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Hovered/ })).toContainText("R25");
     await expect(curve).not.toHaveAttribute("d", firstPath!);
     const dateLine = page.locator('div[aria-hidden="true"] svg line[stroke-dasharray]');
     const position = await dateLine.evaluate(
@@ -41,10 +71,10 @@ test("member and date hover do not redraw a dense WebGL plot", async ({ mount, p
     if (!bounds) throw new Error("Missing Plotly drag area");
     await page.mouse.move(bounds.x + 10, bounds.y + 20);
     await page.mouse.move(bounds.x + bounds.width - 10, bounds.y + bounds.height - 30, { steps: 40 });
-    await expect(page.getByRole("columnheader", { name: /Hovered/ })).toContainText(/R\d+/);
+    await expect(page.getByRole("row", { name: /Hovered/ })).toContainText(/R\d+/);
     await repeat.hover();
     await expect(curve).toHaveCount(0);
-    await expect(page.getByRole("columnheader", { name: /Hovered/ })).toContainText("—");
+    await expect(page.getByRole("rowheader", { name: /Hovered/ })).toContainText("—");
     await expect(markers).toHaveCount(1);
     const settled = await volumeCounter.innerText();
     // Keep the pointer still across several 100 ms cross-module hover intervals.
@@ -60,7 +90,7 @@ test("docked Inspector resizes on release and remembers its height across collap
     await mount(<InspectorDockHarness />);
     const grid = page.getByTestId("grid");
     const panel = page.getByRole("region", { name: "Inspector" });
-    const handle = panel.getByRole("separator");
+    const handle = panel.getByRole("separator", { name: "Resize Inspector" });
     await expect(grid).toHaveCSS("height", "432px");
     await handle.hover();
     await page.mouse.down();
@@ -101,37 +131,30 @@ test("hover links in both directions without replacing the surface selection", a
     await details.click();
     await expect(inspector.getByRole("cell", { name: "VOLANTIS GP. Top" })).toBeVisible();
     await expect(inspector.getByText("simgrid")).toBeVisible();
-    const selectedHeader = inspector.getByRole("columnheader", { name: /A R0/ });
-    const hoverHeader = inspector.getByRole("columnheader", { name: /Hovered/ });
+    const selectedHeader = inspector.getByRole("rowheader", { name: "A", exact: true });
+    const hoverHeader = inspector.getByRole("row", { name: /Hovered/ });
     await expect(selectedHeader).toBeVisible();
     await expect(hoverHeader).toContainText("—");
-    await expect(inspector.getByText("0 Sm³", { exact: true })).toBeVisible();
+    await expect(inspector.getByRole("columnheader", { name: /FOPT Sm³/ })).toBeVisible();
     await expect(lines).toHaveCount(4);
     await expect(lines.nth(2)).toHaveCSS("stroke", "rgb(255, 255, 255)");
     await expect(lines.last()).toHaveCSS("stroke", "rgb(0, 0, 255)");
     await selectedHeader.hover();
     await expect(lines.last()).toHaveCSS("stroke-width", "5px");
-    await inspector.getByRole("cell", { name: /10 Sm³/ }).hover();
+    await inspector.getByRole("cell", { name: /10.*25.0%/ }).hover();
     await expect(lines.last()).toHaveCSS("stroke-width", "3px");
     const initialBounds = await selectedHeader.boundingBox();
     await series.locator(".scatterlayer .point").nth(2).hover({ force: true });
     await expect(markers).toHaveCount(4);
     await expect(hoverHeader).toContainText("R17");
     expect(await selectedHeader.boundingBox()).toEqual(initialBounds);
-    await expect(inspector.getByRole("row", { name: /STOIIP.*10 Sm³/ }).getByRole("cell")).toContainText([
-        /10 Sm³.*25.0%/,
-        /20 Sm³.*75.0%/,
-    ]);
-    await expect(inspector.getByRole("row", { name: /Surface/ }).getByRole("cell")).toHaveText([
-        "VOLANTIS GP. Top",
-        "—",
-    ]);
+    await expect(hoverHeader.getByRole("cell")).toHaveText(["R17", /20.*75.0%/, "1", "—", "—"]);
     const mean = page.getByRole("button", { name: "Show mean surface" });
     await page.keyboard.down("Control");
-    const locked = inspector.getByRole("columnheader", { name: /Locked/ });
+    const locked = inspector.getByRole("row", { name: /Locked/ });
     await expect(locked).toContainText("R17");
     await volume.locator(".scatterlayer .point").first().hover({ force: true });
-    await locked.hover();
+    await locked.getByRole("rowheader").hover();
     await expect(locked).toContainText("R17");
     await expect(lines.last()).toHaveCSS("stroke-width", "5px");
     await selectedHeader.hover();
@@ -149,6 +172,6 @@ test("hover links in both directions without replacing the surface selection", a
     await mean.click();
     await expect(markers).toHaveCount(2);
     await expect(page.getByText("A MEAN")).toBeVisible();
-    await expect(inspector.getByText("Displayed")).toHaveCount(0);
+    await expect(inspector.getByRole("table")).toHaveCount(0);
     await expect(lines).toHaveCount(2);
 });
