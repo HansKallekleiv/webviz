@@ -1,7 +1,7 @@
 import React from "react";
 
 /**
- * Manages the state needed to align an HTML overlay (e.g. the depth line) with a Plotly plot.
+ * Manages the state needed to align an overlay with a Plotly plot.
  *
  * Captures the Plotly graph div and a revision counter that is bumped on every plot render, so any
  * overlay can recompute its pixel position whenever the plot is initialized, updated or resized.

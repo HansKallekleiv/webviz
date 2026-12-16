@@ -40,6 +40,10 @@ export const ViewWrapper: React.FC<ViewWrapperProps> = (props) => {
 
     const activeModuleInstanceId = usePublishSubscribeTopicValue(dashboard, DashboardTopic.ACTIVE_MODULE_INSTANCE_ID);
     const isActive = props.moduleInstance.getId() === activeModuleInstanceId;
+    const { inspectorFocus } = dashboard.selections;
+    const inspected = React.useSyncExternalStore(inspectorFocus.subscribe, () =>
+        inspectorFocus.getSnapshot().some((row) => row.source === props.moduleInstance.getId()),
+    );
 
     const ref = React.useRef<HTMLDivElement>(null);
     const statusIconRef = React.useRef<HTMLSpanElement>(null);
@@ -176,8 +180,9 @@ export const ViewWrapper: React.FC<ViewWrapperProps> = (props) => {
                         className={resolveClassNames(
                             "z-elevated pointer-events-none absolute inset-0 box-border h-full w-full bg-transparent outline-2",
                             {
-                                "outline-accent-strong": isActive,
-                                "outline-transparent": !isActive,
+                                "outline-accent-strong": isActive || inspected,
+                                "outline-transparent": !isActive && !inspected,
+                                "border-accent-strong border-2 border-dashed": inspected,
                             },
                         )}
                     />

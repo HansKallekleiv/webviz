@@ -7,6 +7,7 @@ import type { AtomStore } from "./AtomStoreMaster";
 import type { DashboardSettingsService } from "./DashboardSettings/DashboardSettingsService";
 import type { HoverService } from "./HoverService";
 import type { InitialSettings } from "./InitialSettings";
+import type { DashboardSelections } from "./LinkedSelection";
 import type { SettingsContext, ViewContext } from "./ModuleContext";
 import type { ModuleDataTagId } from "./ModuleDataTags";
 import { ModuleInstance, ModuleInstanceTopic } from "./ModuleInstance";
@@ -72,6 +73,7 @@ export type ModuleViewProps<
     workbenchSession: WorkbenchSession;
     syncSettingsService: SyncSettingsService;
     hoverService: HoverService;
+    selections: DashboardSelections;
     dashboardSettingsService: DashboardSettingsService;
     workbenchSettings: WorkbenchSettings;
     initialSettings?: InitialSettings;

@@ -4,12 +4,15 @@ import { throttle } from "lodash-es";
 
 import { PublishSubscribeDelegate } from "@lib/utils/PublishSubscribeDelegate";
 
+import type { EnsembleMember } from "./LinkedSelection";
+
 const HOVER_UPDATE_THROTTLE_MS = 100;
 
 export enum HoverTopic {
     WELLBORE_MD = "hover.md",
     WELLBORE = "hover.wellbore",
     REALIZATION = "hover.realization",
+    ENSEMBLE_MEMBER = "hover.ensembleMember",
     TIMESTAMP = "hover.timestamp",
     ZONE = "hover.zone",
     REGION = "hover.region",
@@ -22,6 +25,7 @@ export type HoverData = {
     [HoverTopic.WELLBORE_MD]: { wellboreUuid: string; md: number } | null;
     [HoverTopic.WELLBORE]: string | null;
     [HoverTopic.REALIZATION]: number | null;
+    [HoverTopic.ENSEMBLE_MEMBER]: EnsembleMember | null;
     [HoverTopic.TIMESTAMP]: number | null;
     [HoverTopic.ZONE]: string | null;
     [HoverTopic.REGION]: string | null;
@@ -41,6 +45,25 @@ export class HoverService {
     private _hoverData: Partial<HoverData> = {};
     private _throttledHoverData: Partial<HoverData> = {};
     private _lastHoveredModule: string | null = null;
+    private _inspectionLocked = false;
+    private _lockDelegate = new PublishSubscribeDelegate<{ locked: boolean }>();
+    readonly subscribeToLock = this._lockDelegate.makeSubscriberFunction("locked");
+    readonly isInspectionLocked = () => this._inspectionLocked;
+
+    setInspectionLocked(locked: boolean) {
+        if (locked === this._inspectionLocked) return;
+        if (locked) {
+            if (!Object.values(this._hoverData).some((value) => value != null)) return;
+            // Finish pending updates so every module freezes on the same sample.
+            this.flushTopics();
+        }
+        this._inspectionLocked = locked;
+        if (!locked) {
+            this._throttledHoverData = { ...this._hoverData };
+            for (const topic of Object.values(HoverTopic)) this._publishSubscribeDelegate.notifySubscribers(topic);
+        }
+        this._lockDelegate.notifySubscribers("locked");
+    }
 
     // Throttling. Each topic is updated with its own throttle method.
     private _topicThrottleMap = new Map<keyof HoverData, ThrottledPublishFunc>();
@@ -84,7 +107,7 @@ export class HoverService {
      */
     getTopicValue<T extends HoverTopic>(topic: T, moduleInstanceId: string): HoverData[T] | null {
         // ! The module that is currently hovering will always see the data updated immediately
-        if (this._lastHoveredModule && moduleInstanceId === this._lastHoveredModule) {
+        if (!this._inspectionLocked && this._lastHoveredModule && moduleInstanceId === this._lastHoveredModule) {
             return this._hoverData[topic] ?? null;
         } else {
             return this._throttledHoverData[topic] ?? null;
@@ -107,11 +130,12 @@ export class HoverService {
      * @param newValue The new value for the topic
      */
     updateHoverValue<T extends keyof HoverData>(topic: T, newValue: HoverData[T], moduleInstanceId: string): void {
-        const throttledNotifierFunc = this.getEnsuredThrottledNotifierFunc(topic);
-
         this._lastHoveredModule = moduleInstanceId;
         this._hoverData[topic] = newValue;
+        // Keep tracking the pointer privately, including unhover, until Ctrl is released.
+        if (this._inspectionLocked) return;
 
+        const throttledNotifierFunc = this.getEnsuredThrottledNotifierFunc(topic);
         throttledNotifierFunc(topic, newValue);
         // Notify changes (do note that only the hovering module will see any changes at this point)
         this.getPublishSubscribeDelegate().notifySubscribers(topic);
@@ -136,6 +160,36 @@ export class HoverService {
             this._topicThrottleMap.get(topic)?.flush();
         }
     }
+}
+
+export function useInspectionLockShortcut(hoverService: HoverService, active: boolean) {
+    React.useEffect(() => {
+        if (!active) return;
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.key !== "Control" || event.repeat || event.altKey || event.metaKey) return;
+            if (
+                event.target instanceof HTMLElement &&
+                (event.target.isContentEditable || event.target.matches("input, textarea, select"))
+            )
+                return;
+            hoverService.setInspectionLocked(true);
+        }
+        function release() {
+            hoverService.setInspectionLocked(false);
+        }
+        function onKeyUp(event: KeyboardEvent) {
+            if (event.key === "Control" && !event.ctrlKey) release();
+        }
+        window.addEventListener("keydown", onKeyDown, true);
+        window.addEventListener("keyup", onKeyUp, true);
+        window.addEventListener("blur", release);
+        return () => {
+            window.removeEventListener("keydown", onKeyDown, true);
+            window.removeEventListener("keyup", onKeyUp, true);
+            window.removeEventListener("blur", release);
+            release();
+        };
+    }, [active, hoverService]);
 }
 
 /**

@@ -8,6 +8,7 @@ import {
 } from "@framework/DashboardSettings/DashboardSettingsService";
 import { DashboardSettingsServiceAtom } from "@framework/DashboardSettings/DashboardSettingsServiceAtom";
 import { HoverService } from "@framework/HoverService";
+import { DashboardSelections } from "@framework/LinkedSelection";
 import { SyncSettingsService } from "@framework/SyncSettingsService";
 import type { Template } from "@framework/TemplateRegistry";
 import { PublishSubscribeDelegate, type PublishSubscribe } from "@lib/utils/PublishSubscribeDelegate";
@@ -33,6 +34,7 @@ export type LayoutElement = {
 };
 
 export enum DashboardTopic {
+    INSPECTOR_PANEL = "InspectorPanel",
     METADATA = "Metadata",
     LAYOUT = "Layout",
     MODULE_INSTANCES = "ModuleInstances",
@@ -40,12 +42,15 @@ export enum DashboardTopic {
     SERIALIZED_STATE = "SerializedState",
 }
 
+export type InspectorPanelState = { visible: boolean; expanded: boolean; height: number };
+
 export type DashboardMetadata = {
     name: string;
     description?: string;
 };
 
 export type DashboardTopicPayloads = {
+    [DashboardTopic.INSPECTOR_PANEL]: InspectorPanelState;
     [DashboardTopic.METADATA]: DashboardMetadata;
     [DashboardTopic.LAYOUT]: LayoutElement[];
     [DashboardTopic.MODULE_INSTANCES]: ModuleInstance<any, any>[];
@@ -70,6 +75,8 @@ export class Dashboard implements PublishSubscribe<DashboardTopicPayloads> {
     // kept mounted at once by the dashboard hot-cache.
     private _syncSettingsService = new SyncSettingsService();
     private _hoverService = new HoverService();
+    readonly selections = new DashboardSelections();
+    private _inspectorPanel: InspectorPanelState = { visible: false, expanded: true, height: 168 };
     private _dashboardSettingsService = new DashboardSettingsService();
 
     constructor(atomStoreMaster: AtomStoreMaster, name?: string) {
@@ -92,6 +99,7 @@ export class Dashboard implements PublishSubscribe<DashboardTopicPayloads> {
 
     makeSnapshotGetter<T extends DashboardTopic>(topic: T): () => DashboardTopicPayloads[T] {
         const snapshotGetter = (): any => {
+            if (topic === DashboardTopic.INSPECTOR_PANEL) return this._inspectorPanel;
             if (topic === DashboardTopic.LAYOUT) {
                 return this._layout;
             }
@@ -124,6 +132,11 @@ export class Dashboard implements PublishSubscribe<DashboardTopicPayloads> {
 
     getHoverService(): HoverService {
         return this._hoverService;
+    }
+
+    updateInspectorPanel(change: Partial<InspectorPanelState>) {
+        this._inspectorPanel = { ...this._inspectorPanel, ...change };
+        this._publishSubscribeDelegate.notifySubscribers(DashboardTopic.INSPECTOR_PANEL);
     }
 
     getDashboardSettingsService(): DashboardSettingsService {

@@ -69,6 +69,8 @@ export function useDpfSubsurfaceViewerContext() {
 }
 
 export type DpfSubsurfaceViewerWrapperProps = {
+    viewContexts?: Record<string, string[]>;
+    focusedViews?: string[];
     visualizationMode: "2D" | "3D";
     getInitialViewState?: () => ViewStateType | null;
     getInitialVerticalScale?: () => number;
@@ -146,6 +148,8 @@ export function DpfSubsurfaceViewerWrapper(props: DpfSubsurfaceViewerWrapperProp
             viewports.push({
                 id: item.id,
                 name: item.name,
+                layerContext: props.viewContexts?.[item.id],
+                inspected: props.focusedViews?.includes(item.id),
                 color: item.color,
                 isSync: true,
                 viewType: props.visualizationMode === "3D" ? OrbitView : OrthographicView,

@@ -4,6 +4,7 @@ import { useAtomValue } from "jotai";
 import { orderBy } from "lodash";
 
 import { HoverTopic, useHoverValue } from "@framework/HoverService";
+import { usePublishSelection } from "@framework/LinkedSelection";
 import type { ModuleViewProps } from "@framework/Module";
 import { useViewStatusWriter } from "@framework/StatusWriter";
 import { useEnsembleSet } from "@framework/WorkbenchSession";
@@ -61,9 +62,20 @@ export function View(props: ModuleViewProps<Interfaces>): React.ReactNode {
         hoveredRegion,
         hoveredZone,
         hoveredFacies,
+        { selections: props.selections, hoverService: props.hoverService, moduleInstanceId },
     );
 
     const table = plotAndTableData?.table;
+    const filter = props.viewContext.useSettingsToViewInterfaceValue("filter");
+    const zones = filter.indicesWithValues.find((index) => index.indexColumn.toUpperCase() === "ZONE")?.values;
+    const ensembles = table?.getColumn("ENSEMBLE")?.getUniqueValues() ?? [];
+    usePublishSelection(
+        props.selections.zones,
+        moduleInstanceId,
+        !aggregatedTableDataQueries.isFetching && zones?.length === 1
+            ? ensembles.map((ensemble) => ({ ensemble: ensemble.toString(), zone: zones[0] }))
+            : [],
+    );
     const plots = plotAndTableData?.plots;
     const statisticsTableData = plotAndTableData?.statisticsTableData;
 

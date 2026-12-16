@@ -8,7 +8,7 @@ import { isInvalidStatisticsResampleFrequency } from "@modules/SimulationTimeSer
 import type { VectorHexColorMap } from "../../typesAndEnums";
 import { VisualizationMode } from "../../typesAndEnums";
 import { resampleFrequencyAtom } from "../atoms/baseAtoms";
-import { effectiveActiveTimestampUtcMsAtom, highlightedRealizationAtom } from "../atoms/dashboardSettingAtoms";
+import { effectiveActiveTimestampUtcMsAtom } from "../atoms/dashboardSettingAtoms";
 import {
     loadedRegularEnsembleVectorSpecificationsAndHistoricalDataAtom,
     loadedVectorSpecificationsAndObservationDataAtom,
@@ -23,7 +23,6 @@ import {
     filterVectorSpecificationAndIndividualStatisticsDataArray,
 } from "../utils/vectorSpecificationsAndQueriesUtils";
 
-
 import { useMakeEnsembleDisplayNameFunc } from "./useMakeEnsembleDisplayNameFunc";
 
 export function usePlotBuilder(
@@ -32,8 +31,6 @@ export function usePlotBuilder(
     vectorHexColorMap: VectorHexColorMap,
     subplotOwner: SubplotOwner,
     ensemblesParameterColoring: EnsemblesParameterColoring | null,
-    hoveredTimestampUtcMs: number | null = null,
-    isHoverExternal = false,
 ): PlotBuilder | null {
     const visualizationMode = viewContext.useSettingsToViewInterfaceValue("visualizationMode");
     const showObservations = viewContext.useSettingsToViewInterfaceValue("showObservations");
@@ -54,8 +51,6 @@ export function usePlotBuilder(
     const colorByParameter = viewContext.useSettingsToViewInterfaceValue("colorByParameter");
     const showTimestampMarker = viewContext.useSettingsToViewInterfaceValue("showTimestampMarker");
     const activeTimestampUtcMs = useAtomValue(effectiveActiveTimestampUtcMsAtom).value;
-    const highlightedRealization = useAtomValue(highlightedRealizationAtom);
-
 
     // Do not assemble plot for invalid statistical resampling frequency
     if (isInvalidStatisticsResampleFrequency(resampleFrequency, visualizationMode)) {
@@ -81,7 +76,6 @@ export function usePlotBuilder(
         subplotLimitation.maxDirectionElements,
         scatterType,
     );
-    plotBuilder.setHighlightedRealizationNumber(highlightedRealization);
 
     // Add traces based on visualization mode
     if (
@@ -133,8 +127,6 @@ export function usePlotBuilder(
     if (showTimestampMarker && activeTimestampUtcMs) {
         plotBuilder.addTimeAnnotation(activeTimestampUtcMs);
     }
-
-    plotBuilder.setHoveredTimestamp(hoveredTimestampUtcMs, isHoverExternal);
 
     plotBuilder.prepareLegendsAndTitles();
     plotBuilder.prepareAnnotations();

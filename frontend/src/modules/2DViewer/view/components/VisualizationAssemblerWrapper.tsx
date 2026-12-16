@@ -1,5 +1,15 @@
 import type React from "react";
 
+import { type DashboardSelections, useInspectorFocus, usePublishSelection } from "@framework/LinkedSelection";
+import { useEnsembleSet } from "@framework/WorkbenchSession";
+import {
+    collectGridMembers,
+    collectSelectedMembers,
+    collectSurfaceMembers,
+    describeViewMembers,
+    mapReadouts,
+    type SelectionData,
+} from "@modules/2DViewer/DataProviderFramework/visualization/collectSelectedMembers";
 import { makeDrilledWellTrajectoriesLayer2D } from "@modules/2DViewer/DataProviderFramework/visualization/makeDrilledWellTrajectoriesLayer2D";
 import { makePlannedWellTrajectoriesLayer2D } from "@modules/2DViewer/DataProviderFramework/visualization/makePlannedWellTrajectoriesLayer2D";
 import { makeWellTrajectoriesHoverVisualizationFunctions } from "@modules/2DViewer/DataProviderFramework/visualization/makeWellTrajectoriesHoverVisualizationFunctions";
@@ -35,6 +45,7 @@ import type {
 } from "@modules/_shared/DataProviderFramework/dataProviders/implementations/surfaceProviders/types";
 import { type DataProviderManager } from "@modules/_shared/DataProviderFramework/framework/DataProviderManager/DataProviderManager";
 import { useVisualizationAssemblerProduct } from "@modules/_shared/DataProviderFramework/hooks/useVisualizationProduct";
+import { Setting } from "@modules/_shared/DataProviderFramework/settings/settingsDefinitions";
 import { makeColorScaleAnnotation } from "@modules/_shared/DataProviderFramework/visualization/annotations/makeColorScaleAnnotation";
 import { makeDepthColorScaleAnnotation } from "@modules/_shared/DataProviderFramework/visualization/annotations/makeDepthColorScaleAnnotation";
 import { makeSeismicColorScaleAnnotation } from "@modules/_shared/DataProviderFramework/visualization/annotations/makeSeismicColorScaleAnnotation";
@@ -51,6 +62,7 @@ import { makeRealizationGridLayer } from "@modules/_shared/DataProviderFramework
 import { makeSeismicSurfaceLayer } from "@modules/_shared/DataProviderFramework/visualization/deckgl/makeSeismicSurfaceLayer";
 import {
     VisualizationAssembler,
+    VisualizationItemType,
     type VisualizationTarget,
 } from "@modules/_shared/DataProviderFramework/visualization/VisualizationAssembler";
 
@@ -60,13 +72,25 @@ import { makeDrilledWellborePicksLayer2D } from "../../DataProviderFramework/vis
 
 import "../../DataProviderFramework/customDataProviderImplementations/registerAllDataProviders";
 
-const VISUALIZATION_ASSEMBLER = new VisualizationAssembler<VisualizationTarget.DECK_GL>();
+const VISUALIZATION_ASSEMBLER = new VisualizationAssembler<
+    VisualizationTarget.DECK_GL,
+    Record<string, never>,
+    Record<string, never>,
+    SelectionData
+>();
 
 VISUALIZATION_ASSEMBLER.registerDataProviderTransformers<DepthSurfaceSettings, SurfaceData, SurfaceStoredData>(
     DataProviderType.DEPTH_SURFACE,
     DepthSurfaceProvider,
     {
         transformToVisualization: makeDepthSurfaceLayer,
+        reduceAccumulatedData: (data, source) =>
+            collectSurfaceMembers(
+                data,
+                source,
+                source.getSetting(Setting.SURFACE_NAME),
+                source.getSetting(Setting.DEPTH_ATTRIBUTE),
+            ),
         transformToBoundingBox: makeSurfaceLayerBoundingBox,
         transformToAnnotations: makeDepthColorScaleAnnotation,
     },
@@ -75,21 +99,32 @@ VISUALIZATION_ASSEMBLER.registerDataProviderTransformers<
     InitialFluidContactSurfaceSettings,
     SurfaceData,
     SurfaceStoredData
->(
-    DataProviderType.INITIAL_FLUID_CONTACT_SURFACE,
-    InitialFluidContactSurfaceProvider,
-    {
-        transformToVisualization: makeInitialFluidContactSurfaceLayer,
-        transformToBoundingBox: makeSurfaceLayerBoundingBox,
-        transformToAnnotations: makeDepthColorScaleAnnotation,
-    },
-);
+>(DataProviderType.INITIAL_FLUID_CONTACT_SURFACE, InitialFluidContactSurfaceProvider, {
+    transformToVisualization: makeInitialFluidContactSurfaceLayer,
+    reduceAccumulatedData: (data, source) =>
+        collectSurfaceMembers(
+            data,
+            source,
+            source.getSetting(Setting.SURFACE_NAME),
+            source.getSetting(Setting.FLUID_CONTACT),
+        ),
+    transformToBoundingBox: makeSurfaceLayerBoundingBox,
+    transformToAnnotations: makeDepthColorScaleAnnotation,
+});
 
 VISUALIZATION_ASSEMBLER.registerDataProviderTransformers<SeismicSurfaceSettings, SurfaceData, SurfaceStoredData>(
     DataProviderType.SEISMIC_3D_SURFACE,
     SeismicSurfaceProvider,
     {
         transformToVisualization: makeSeismicSurfaceLayer,
+        reduceAccumulatedData: (data, source) =>
+            collectSurfaceMembers(
+                data,
+                source,
+                source.getSetting(Setting.FORMATION_NAME),
+                source.getSetting(Setting.SEISMIC_ATTRIBUTE),
+                source.getSetting(Setting.TIME_POINT),
+            ),
         transformToBoundingBox: makeSurfaceLayerBoundingBox,
         transformToAnnotations: makeSeismicColorScaleAnnotation,
     },
@@ -99,6 +134,14 @@ VISUALIZATION_ASSEMBLER.registerDataProviderTransformers<SeismicSurfaceSettings,
     SeismicSurfaceProvider,
     {
         transformToVisualization: makeSeismicSurfaceLayer,
+        reduceAccumulatedData: (data, source) =>
+            collectSurfaceMembers(
+                data,
+                source,
+                source.getSetting(Setting.FORMATION_NAME),
+                source.getSetting(Setting.SEISMIC_ATTRIBUTE),
+                source.getSetting(Setting.TIME_INTERVAL),
+            ),
         transformToBoundingBox: makeSurfaceLayerBoundingBox,
         transformToAnnotations: makeSeismicColorScaleAnnotation,
     },
@@ -108,6 +151,13 @@ VISUALIZATION_ASSEMBLER.registerDataProviderTransformers<AttributeSurfaceSetting
     AttributeSurfaceProvider,
     {
         transformToVisualization: makeAttributeSurfaceLayer,
+        reduceAccumulatedData: (data, source) =>
+            collectSurfaceMembers(
+                data,
+                source,
+                source.getSetting(Setting.FORMATION_NAME),
+                source.getSetting(Setting.SURFACE_ATTRIBUTE),
+            ),
         transformToBoundingBox: makeSurfaceLayerBoundingBox,
         transformToAnnotations: makeColorScaleAnnotation,
     },
@@ -117,6 +167,14 @@ VISUALIZATION_ASSEMBLER.registerDataProviderTransformers<AttributeSurfaceSetting
     AttributeSurfaceProvider,
     {
         transformToVisualization: makeAttributeSurfaceLayer,
+        reduceAccumulatedData: (data, source) =>
+            collectSurfaceMembers(
+                data,
+                source,
+                source.getSetting(Setting.FORMATION_NAME),
+                source.getSetting(Setting.SURFACE_ATTRIBUTE),
+                source.getSetting(Setting.TIME_POINT),
+            ),
         transformToBoundingBox: makeSurfaceLayerBoundingBox,
         transformToAnnotations: makeColorScaleAnnotation,
     },
@@ -126,6 +184,14 @@ VISUALIZATION_ASSEMBLER.registerDataProviderTransformers<AttributeSurfaceSetting
     AttributeSurfaceProvider,
     {
         transformToVisualization: makeAttributeSurfaceLayer,
+        reduceAccumulatedData: (data, source) =>
+            collectSurfaceMembers(
+                data,
+                source,
+                source.getSetting(Setting.FORMATION_NAME),
+                source.getSetting(Setting.SURFACE_ATTRIBUTE),
+                source.getSetting(Setting.TIME_INTERVAL),
+            ),
         transformToBoundingBox: makeSurfaceLayerBoundingBox,
         transformToAnnotations: makeColorScaleAnnotation,
     },
@@ -139,6 +205,7 @@ VISUALIZATION_ASSEMBLER.registerDataProviderTransformers(
     RealizationPolygonsProvider,
     {
         transformToVisualization: makePolygonsLayer,
+        reduceAccumulatedData: collectSelectedMembers,
         transformToBoundingBox: makePolygonDataBoundingBox,
     },
 );
@@ -148,6 +215,7 @@ VISUALIZATION_ASSEMBLER.registerDataProviderTransformers(
     RealizationGridProvider,
     {
         transformToVisualization: makeRealizationGridLayer,
+        reduceAccumulatedData: collectGridMembers,
         transformToBoundingBox: makeRealizationGridBoundingBox,
         transformToAnnotations: makeColorScaleAnnotation,
     },
@@ -184,16 +252,44 @@ export type VisualizationAssemblerWrapperProps = Omit<
     "visualizationAssemblerProduct" | "visualizationMode" | "moduleInstanceId"
 > & {
     dataProviderManager: DataProviderManager;
+    selections: DashboardSelections;
 };
 
 export function VisualizationAssemblerWrapper(props: VisualizationAssemblerWrapperProps): React.ReactNode {
     const assemblerProduct = useVisualizationAssemblerProduct(props.dataProviderManager, VISUALIZATION_ASSEMBLER);
+    const ensembleSet = useEnsembleSet(props.workbenchSession);
+    const selection: SelectionData = assemblerProduct.isRestoringState ? {} : assemblerProduct.accumulatedData;
+    const contexts: Record<string, string[]> = {};
+    const source = props.viewContext.getInstanceIdString();
+    const focused = useInspectorFocus(props.selections, source);
+    const focusedViews: string[] = [];
+    usePublishSelection(props.selections.readouts, source, mapReadouts(selection, source));
+    usePublishSelection(
+        props.selections.members,
+        props.viewContext.getInstanceIdString(),
+        Object.values(selection.byProvider ?? {}).map(({ ensemble, realization }) => ({
+            ensemble: ensemble.toString(),
+            realization,
+        })),
+    );
+    // The assembler accumulates across sibling views, so match only providers rendered in this viewport.
+    const children = assemblerProduct.children.map((view) => {
+        if (view.itemType !== VisualizationItemType.GROUP) return view;
+        const { label, color, details } = describeViewMembers(selection, view.children, ensembleSet);
+        if (!label) return view;
+        if (view.children.some((child) => focused.some((row) => row.provider === child.id))) focusedViews.push(view.id);
+        contexts[view.id] = details;
+        const name = /^View( \(\d+\))?$/.test(view.name) ? label : `${view.name} - ${label}`;
+        return { ...view, name, color: color ?? view.color };
+    });
 
     return (
         <DpfSubsurfaceViewerWrapper
             {...props}
             visualizationMode="2D"
-            visualizationAssemblerProduct={assemblerProduct}
+            viewContexts={contexts}
+            focusedViews={focusedViews}
+            visualizationAssemblerProduct={{ ...assemblerProduct, children }}
             moduleInstanceId={props.viewContext.getInstanceIdString()}
         />
     );

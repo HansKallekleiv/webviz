@@ -4,20 +4,21 @@ import { useAtomValue, useSetAtom } from "jotai";
 import type { PlotDatum, PlotHoverEvent, PlotMouseEvent } from "plotly.js";
 
 import type { DeltaEnsemble } from "@framework/DeltaEnsemble";
-import { HoverTopic, useHoverValue, usePublishHoverValue } from "@framework/HoverService";
+import { HoverTopic, usePublishHoverValue } from "@framework/HoverService";
 import type { ModuleViewProps } from "@framework/Module";
 import type { RegularEnsemble } from "@framework/RegularEnsemble";
 import { useColorSet, useContinuousColorScale } from "@framework/WorkbenchSettings";
 import { useElementSize } from "@lib/hooks/useElementSize";
 import { ColorScaleGradientType } from "@lib/utils/ColorScale";
 import { ContentError, ContentWarning } from "@modules/_shared/components/ContentMessage";
-import { Plot } from "@modules/_shared/components/Plot";
+import { LinkedMemberPlot } from "@modules/_shared/components/LinkedMemberPlot";
 import { getNumericPlotlyPointX } from "@modules/_shared/utils/plotlyPoint";
 
 import type { Interfaces } from "../interfaces";
 import type { VectorHexColorMap } from "../typesAndEnums";
 import { GroupBy } from "../typesAndEnums";
 
+import { effectiveActiveTimestampUtcMsAtom } from "./atoms/dashboardSettingAtoms";
 import {
     queryIsFetchingAtom,
     realizationsQueryHasErrorAtom,
@@ -33,7 +34,7 @@ import { usePublishToDataChannels } from "./hooks/usePublishToDataChannels";
 import { EnsemblesParameterColoring } from "./utils/ensemblesContinuousParameterColoring";
 import { SubplotOwner } from "./utils/PlotBuilder";
 
-export const View = ({ viewContext, workbenchSettings, hoverService }: ModuleViewProps<Interfaces>) => {
+export const View = ({ viewContext, workbenchSettings, hoverService, selections }: ModuleViewProps<Interfaces>) => {
     const wrapperDivRef = React.useRef<HTMLDivElement>(null);
     const wrapperDivSize = useElementSize(wrapperDivRef);
 
@@ -47,11 +48,10 @@ export const View = ({ viewContext, workbenchSettings, hoverService }: ModuleVie
     const isAnyQueryLoading = useAtomValue(queryIsFetchingAtom);
 
     const showTimestampMarker = viewContext.useSettingsToViewInterfaceValue("showTimestampMarker");
+    const activeTime = useAtomValue(effectiveActiveTimestampUtcMsAtom).value;
     const setActiveTimestampUtcMs = useSetAtom(activeTimestampUtcMsAtom);
 
     const moduleInstanceId = viewContext.getInstanceIdString();
-    const hoveredTimestampUtcMs = useHoverValue(HoverTopic.TIMESTAMP, hoverService, moduleInstanceId);
-    const isHoverExternal = hoverService.getLastHoveredModule() !== moduleInstanceId;
     const setHoveredTimestamp = usePublishHoverValue(HoverTopic.TIMESTAMP, hoverService, moduleInstanceId);
 
     // Color palettes
@@ -138,8 +138,6 @@ export const View = ({ viewContext, workbenchSettings, hoverService }: ModuleVie
         vectorHexColorMap,
         subplotOwner,
         ensemblesParameterColoring,
-        hoveredTimestampUtcMs,
-        isHoverExternal,
     );
 
     const hasQueryErrors = hasRealizationsQueryError || hasStatisticsQueryError;
@@ -165,7 +163,14 @@ export const View = ({ viewContext, workbenchSettings, hoverService }: ModuleVie
             }
 
             return (
-                <Plot
+                <LinkedMemberPlot
+                    links={{
+                        selections,
+                        hoverService,
+                        moduleInstanceId,
+                        activeTime,
+                        timeSeries: { showTimestampMarker },
+                    }}
                     plotUpdateReady={!isAnyQueryLoading}
                     onClick={handleClickInChart}
                     onHover={handleHoverInChart}
@@ -178,6 +183,11 @@ export const View = ({ viewContext, workbenchSettings, hoverService }: ModuleVie
         },
         [
             plotBuilder,
+            activeTime,
+            showTimestampMarker,
+            selections,
+            hoverService,
+            moduleInstanceId,
             hasQueryErrors,
             isAnyQueryLoading,
             resampleFrequencyWarningMessage,

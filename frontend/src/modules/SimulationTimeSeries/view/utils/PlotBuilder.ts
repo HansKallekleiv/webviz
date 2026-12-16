@@ -14,7 +14,6 @@ import { timestampUtcMsToCompactIsoString } from "@framework/utils/timestampUtil
 import type { Figure } from "@modules/_shared/Figure";
 import { CoordinateDomain, makeSubplots } from "@modules/_shared/Figure";
 import { simulationUnitReformat, simulationVectorDescription } from "@modules/_shared/reservoirSimulationStringUtils";
-import type { BadgeColors } from "@modules/_shared/utils/plotlyBadge";
 import { getNumericXExtent, makeRoundedBadge } from "@modules/_shared/utils/plotlyBadge";
 import {
     createHistoricalVectorTrace,
@@ -68,10 +67,6 @@ export class PlotBuilder {
     private _hasHistoryTraces = false;
     private _hasObservationTraces = false;
 
-    private _highlightedRealizationNumber: number | null = null;
-    private _dimmedRealizationOpacity = 0.2;
-    private _highlightedRealizationLineWidth = 3;
-
     private _historyVectorColor = "black";
     private _observationColor = "black";
 
@@ -89,8 +84,6 @@ export class PlotBuilder {
     private _vectorNameSubplotTitleMap: VectorNameSubplotTitleMap = {};
 
     private _timeAnnotationTimestamps: number[] = [];
-    private _hoveredTimestampUtcMs: number | null = null;
-    private _hoveredTimestampIsExternal = false;
 
     private _figure: Figure;
     private _numRows = 1;
@@ -314,6 +307,7 @@ export class PlotBuilder {
     }
 
     prepareAnnotations(): void {
+        if (!this._timeAnnotationTimestamps.length) return;
         // Add time annotations and shapes
         const xExtent = getNumericXExtent(this._figure.makeData());
         const timeShapes = this.createTimeShapes();
@@ -370,9 +364,6 @@ export class PlotBuilder {
 
             const { row, col } = this.getSubplotRowAndColFromIndex(subplotIndex);
 
-            // The highlighted realization's trace is drawn last (on top) - added after the loop
-            let highlightedTrace: Partial<TimeSeriesPlotData> | null = null;
-
             // Add traces for each realization with color based on parameter value
             for (const realizationData of elm.data) {
                 let parameterColor = this._parameterFallbackColor;
@@ -389,12 +380,6 @@ export class PlotBuilder {
                     parameterColor = this._ensemblesParameterColoring.getColorScale().getColorForValue(value);
                 }
 
-                const isHighlightedRealization = realizationData.realization === this._highlightedRealizationNumber;
-                const opacity =
-                    this._highlightedRealizationNumber !== null && !isHighlightedRealization
-                        ? this._dimmedRealizationOpacity
-                        : undefined;
-
                 const name = this.makeTraceNameFromVectorSpecification(elm.vectorSpecification);
                 const lineShape = getTraceLineShape(realizationData);
                 const vectorRealizationTrace = createVectorRealizationTrace({
@@ -405,8 +390,6 @@ export class PlotBuilder {
                     lineShape: lineShape,
                     hoverTemplate: this._defaultHoverTemplate,
                     showLegend: addLegendForTraces,
-                    opacity: opacity,
-                    lineWidth: isHighlightedRealization ? this._highlightedRealizationLineWidth : undefined,
                     type: this._scatterType,
                 });
 
@@ -416,11 +399,17 @@ export class PlotBuilder {
                     realizationData.realization,
                 );
 
-                if (isHighlightedRealization) {
-                    highlightedTrace = vectorRealizationTrace;
-                } else {
-                    this._figure.addTrace(vectorRealizationTrace, row, col);
-                }
+                vectorRealizationTrace.meta = {
+                    ensemble: ensembleIdent.toString(),
+                    realization: realizationData.realization,
+                    vector: elm.vectorSpecification.vectorName,
+                    description: this.createVectorDescription(
+                        elm.vectorSpecification.vectorName,
+                        realizationData.derivedVectorInfo,
+                    ),
+                    unit: simulationUnitReformat(realizationData.unit),
+                };
+                this._figure.addTrace(vectorRealizationTrace, row, col);
 
                 this._hasRealizationsTracesColoredByParameter = true;
                 this.createVectorSubplotTitleAndInsertIntoMap(
@@ -428,10 +417,6 @@ export class PlotBuilder {
                     realizationData.unit,
                     realizationData.derivedVectorInfo,
                 );
-            }
-
-            if (highlightedTrace) {
-                this._figure.addTrace(highlightedTrace, row, col);
             }
         }
     }
@@ -470,55 +455,34 @@ export class PlotBuilder {
             const name = this.makeTraceNameFromVectorSpecification(elm.vectorSpecification);
             const lineShape = getTraceLineShape(elm.data[0]);
 
-            const highlightedRealizationData =
-                this._highlightedRealizationNumber !== null
-                    ? elm.data.find((data) => data.realization === this._highlightedRealizationNumber)
-                    : undefined;
-            const regularRealizationsData = highlightedRealizationData
-                ? elm.data.filter((data) => data !== highlightedRealizationData)
-                : elm.data;
-
             const vectorRealizationTraces = createVectorRealizationTraces({
-                vectorRealizationsData: regularRealizationsData,
+                vectorRealizationsData: elm.data,
                 name: name,
                 color: color,
                 legendGroup: legendGroup,
                 lineShape: lineShape,
                 hoverTemplate: this._defaultHoverTemplate,
                 showLegend: addLegendForTraces,
-                // Dimmed whenever a realization is highlighted - also when this vector/ensemble doesn't contain it
-                opacity: this._highlightedRealizationNumber !== null ? this._dimmedRealizationOpacity : undefined,
                 type: this._scatterType,
             });
 
             vectorRealizationTraces.forEach((trace, index) => {
-                const realization = regularRealizationsData[index]?.realization ?? index;
+                const realization = elm.data[index].realization;
+                trace.meta = {
+                    ensemble: elm.vectorSpecification.ensembleIdent.toString(),
+                    realization,
+                    vector: elm.vectorSpecification.vectorName,
+                    description: this.createVectorDescription(
+                        elm.vectorSpecification.vectorName,
+                        elm.data[index].derivedVectorInfo,
+                    ),
+                    unit: simulationUnitReformat(elm.data[index].unit),
+                };
                 trace.uid = this.makeVectorTraceUid("realization", elm.vectorSpecification, realization);
             });
 
             const { row, col } = this.getSubplotRowAndColFromIndex(subplotIndex);
             this._figure.addTraces(vectorRealizationTraces, row, col);
-
-            // The highlighted realization's trace is drawn last (on top), at full opacity and in its own color
-            if (highlightedRealizationData) {
-                const highlightedTrace = createVectorRealizationTrace({
-                    vectorRealizationData: highlightedRealizationData,
-                    name: name,
-                    color: color,
-                    legendGroup: legendGroup,
-                    lineShape: lineShape,
-                    hoverTemplate: this._defaultHoverTemplate,
-                    showLegend: false,
-                    lineWidth: this._highlightedRealizationLineWidth,
-                    type: this._scatterType,
-                });
-                highlightedTrace.uid = this.makeVectorTraceUid(
-                    "realization",
-                    elm.vectorSpecification,
-                    highlightedRealizationData.realization,
-                );
-                this._figure.addTrace(highlightedTrace, row, col);
-            }
 
             if (elm.data.length !== 0) {
                 this.createVectorSubplotTitleAndInsertIntoMap(
@@ -713,35 +677,8 @@ export class PlotBuilder {
         }
     }
 
-    /**
-     * Set a single realization number to highlight among realization traces.
-     *
-     * When set, non-highlighted realization traces are dimmed (reduced opacity) and the highlighted
-     * realization's trace is drawn last (on top) with a wider line, keeping its original color so it still
-     * reflects e.g. per-parameter coloring and per-ensemble color.
-     */
-    setHighlightedRealizationNumber(realizationNumber: number | null): void {
-        this._highlightedRealizationNumber = realizationNumber;
-    }
-
     addTimeAnnotation(timestampUtcMs: number): void {
         this._timeAnnotationTimestamps.push(timestampUtcMs);
-    }
-
-    setHoveredTimestamp(timestampUtcMs: number | null, isExternal = false): void {
-        this._hoveredTimestampUtcMs = timestampUtcMs;
-        this._hoveredTimestampIsExternal = isExternal;
-    }
-
-    private getHoverBadgeColors(): BadgeColors {
-        const color = this.getHoverColor();
-        return this._hoveredTimestampIsExternal
-            ? { bgColor: "white", textColor: color, borderColor: color }
-            : { bgColor: color, textColor: "white", borderColor: color };
-    }
-
-    private getHoverColor(): string {
-        return this._hoveredTimestampIsExternal ? "rgba(220, 38, 38, 0.9)" : "rgba(107, 114, 128, 0.8)";
     }
 
     private createTimeBadges(xExtent: [number, number] | null): {
@@ -768,21 +705,6 @@ export class PlotBuilder {
             annotations.push(badge.annotation);
         }
 
-        if (
-            this._hoveredTimestampUtcMs !== null &&
-            !this._timeAnnotationTimestamps.includes(this._hoveredTimestampUtcMs)
-        ) {
-            const badge = makeRoundedBadge(
-                timestampUtcMsToCompactIsoString(this._hoveredTimestampUtcMs),
-                this._hoveredTimestampUtcMs,
-                -0.02,
-                this.getHoverBadgeColors(),
-                xExtent,
-            );
-            shapes.push(badge.shape);
-            annotations.push(badge.annotation);
-        }
-
         return { shapes, annotations };
     }
 
@@ -799,21 +721,6 @@ export class PlotBuilder {
                 line: {
                     color: "black",
                     width: 2,
-                    dash: "dot",
-                },
-            });
-        }
-
-        if (this._hoveredTimestampUtcMs !== null) {
-            timeShapes.push({
-                type: "line",
-                x0: this._hoveredTimestampUtcMs,
-                x1: this._hoveredTimestampUtcMs,
-                y0: 0,
-                y1: 1,
-                line: {
-                    color: this.getHoverColor(),
-                    width: 1,
                     dash: "dot",
                 },
             });

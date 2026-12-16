@@ -33,6 +33,7 @@ export function View(props: ModuleViewProps<Interfaces>): React.ReactNode {
             preferredViewLayout={preferredViewLayout}
             dataProviderManager={dataProviderManager}
             hoverService={props.hoverService}
+            selections={props.selections}
             onViewStateChange={setViewState}
             getInitialViewState={getViewState}
             workbenchSession={props.workbenchSession}

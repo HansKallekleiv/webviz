@@ -12,12 +12,12 @@ import { useElementBoundingRect } from "@lib/hooks/useElementBoundingRect";
 import { ContentMessage, ContentMessageType } from "@modules/_shared/components/ContentMessage/contentMessage";
 import { Plot } from "@modules/_shared/components/Plot";
 import { makeDistinguishableEnsembleDisplayName } from "@modules/_shared/ensembleNameUtils";
+import { usePlotOverlay } from "@modules/_shared/hooks/usePlotOverlay";
 
 import type { Interfaces } from "../interfaces";
 import { dataChannelDepthAtom } from "../settings/atoms/baseAtoms";
 
 import { DepthLineOverlay } from "./components/DepthLineOverlay";
-import { usePlotOverlay } from "./hooks/usePlotOverlay";
 import { usePublishToDataChannels } from "./hooks/usePublishToDataChannels";
 import { useRftPlotBuilder } from "./hooks/useRftPlotBuilder";
 import { makeRftPlotTitle } from "./utils/createTitle";

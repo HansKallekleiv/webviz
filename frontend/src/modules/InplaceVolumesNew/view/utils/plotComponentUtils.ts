@@ -1,6 +1,7 @@
 import type { BarData, BoxData, HistogramData, ScatterData, ViolinData } from "plotly.js";
 
 import type { Table } from "@modules/_shared/InplaceVolumes/Table";
+import { TableOriginKey } from "@modules/_shared/InplaceVolumes/types";
 import { PlotType } from "@modules/InplaceVolumesNew/typesAndEnums";
 
 import type { ColorEntry } from "./GroupedTableData";
@@ -24,6 +25,9 @@ export type MakePlotDataOptions = {
     showStatisticalLabels: boolean;
     /** Name the subplot in hovers, e.g. the sensitivity case when the colour is a zone. */
     showSubplotLabelInHover?: boolean;
+    filterContext?: Record<string, string>;
+    subplotBy?: string;
+    colorBy?: string;
 };
 
 /**
@@ -41,6 +45,9 @@ export function makePlotData({
     showPercentageInBar,
     showStatisticalLabels,
     showSubplotLabelInHover = false,
+    filterContext,
+    subplotBy,
+    colorBy,
 }: MakePlotDataOptions): (colorEntries: ColorEntry[], subplotLabel?: string) => PlotTrace[] {
     return (colorEntries: ColorEntry[], subplotLabel?: string): PlotTrace[] => {
         const data: PlotTrace[] = [];
@@ -95,7 +102,38 @@ export function makePlotData({
                 );
             }
 
-            for (const trace of data.slice(firstEntryTraceIndex)) {
+            const traces = data.slice(firstEntryTraceIndex);
+            if (plotType === PlotType.HISTOGRAM || plotType === PlotType.BOX || plotType === PlotType.DISTRIBUTION) {
+                const ensembles = table.getColumn("ENSEMBLE")?.getAllRowValues();
+                const values = table.getColumn(firstResultName)?.getAllRowValues();
+                if (ensembles && values) {
+                    const dimensions = { ...filterContext };
+                    if (subplotBy && subplotLabel) dimensions[subplotBy] = subplotLabel;
+                    if (colorBy) dimensions[colorBy] = title;
+                    delete dimensions[TableOriginKey.ENSEMBLE];
+                    const context = Object.keys(dimensions)
+                        .sort()
+                        .map((key) => `${key}: ${dimensions[key]}`)
+                        .join(" · ");
+                    const members = getRealizations(table).map((realization, index) => ({
+                        ensemble: ensembles[index].toString(),
+                        realization,
+                    }));
+                    for (const trace of traces) {
+                        if (trace.type === "histogram") {
+                            trace.meta = {
+                                result: firstResultName,
+                                context,
+                                members: members.filter((_, index) => Number.isFinite(values[index])),
+                            };
+                        } else if (trace.type === "violin" || trace.type === "box" || trace.customdata) {
+                            trace.meta = { members, result: firstResultName, context };
+                            if (trace.type === "box") trace.customdata = getRealizations(table);
+                        }
+                    }
+                }
+            }
+            for (const trace of traces) {
                 trace.legendgroup = entry.colorKey;
                 if (showSubplotLabelInHover && subplotLabel) {
                     prependHoverLine(trace, subplotLabel);
@@ -271,5 +309,5 @@ function getRealizations(table: Table): number[] {
     if (!realColumn) {
         throw new Error("REAL column not found");
     }
-    return realColumn.getAllRowValues() as number[];
+    return realColumn.getAllRowValues().map(Number);
 }

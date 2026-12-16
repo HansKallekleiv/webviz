@@ -67,6 +67,7 @@ function makeTable(): Table {
 function buildBoxPlot(
     subplotBy: string,
     uiRevision?: string,
+    configure?: (builder: PlotBuilder) => void,
 ): { layout: Partial<Layout> & Record<string, unknown>; data: PlotTrace[] } {
     const colorBy = "SENSITIVITY";
     const groupedData = new GroupedTableData({
@@ -108,6 +109,7 @@ function buildBoxPlot(
     if (uiRevision) {
         plotBuilder.setUiRevision(uiRevision);
     }
+    configure?.(plotBuilder);
     const element = plotBuilder.build(750, 1100) as React.ReactElement<{
         layout: Partial<Layout> & Record<string, unknown>;
         data: PlotTrace[];
@@ -116,6 +118,17 @@ function buildBoxPlot(
 }
 
 describe("makeBoxPlotLayoutOptions", () => {
+    test("selected zones match the ensemble and coexist with hovered subplots", () => {
+        const { layout } = buildBoxPlot("ZONE", undefined, (builder) => {
+            builder.setSelectedZones([
+                { ensemble: "ens", zone: "Valysar" },
+                { ensemble: "other", zone: "Volon" },
+            ]);
+            builder.setHighlightedSubPlots(["Therys"]);
+        });
+        expect(layout.shapes).toMatchObject([{ line: { dash: "solid" } }, { line: { dash: "dash" } }]);
+    });
+
     test("a single subplot labels its rows and hides the legend", () => {
         const { yAxis, showLegend } = makeBoxPlotLayoutOptions(["a", "b"], 1);
         expect(yAxis).toMatchObject({ type: "category", showticklabels: true, automargin: true });

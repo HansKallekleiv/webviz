@@ -1,8 +1,10 @@
 import { useAtomValue } from "jotai";
 
 import type { EnsembleSet } from "@framework/EnsembleSet";
+import { useSelection } from "@framework/LinkedSelection";
 import type { ViewContext } from "@framework/ModuleContext";
 import type { ColorSet } from "@lib/utils/ColorSet";
+import type { MemberLinks } from "@modules/_shared/components/LinkedMemberPlot";
 import { createSensitivityCaseColorMap, REAL_COLUMN_NAME } from "@modules/_shared/InplaceVolumes/sensitivityUtils";
 import type { Table } from "@modules/_shared/InplaceVolumes/Table";
 import { makeTableFromApiData } from "@modules/_shared/InplaceVolumes/tableUtils";
@@ -29,7 +31,9 @@ export function useBuildPlotAndTable(
     hoveredRegion: string | null,
     hoveredZone: string | null,
     hoveredFacies: string | null,
+    links: MemberLinks,
 ): { plots: React.ReactNode; table: Table; statisticsTableData: StatisticsTableData } | null {
+    const selectedZones = useSelection(links.selections.zones);
     const aggregatedTableDataQueries = useAtomValue(aggregatedTableDataQueriesAtom);
     const plotType = useAtomValue(plotTypeAtom);
     const resultName = useAtomValue(resultNameAtom);
@@ -113,6 +117,14 @@ export function useBuildPlotAndTable(
         showPercentageInBar: showPercentageInHistogram,
         showStatisticalLabels,
         showSubplotLabelInHover: subplotBy !== colorBy,
+        filterContext: {
+            [TableOriginKey.TABLE_NAME]: [...filter.tableNames].sort().join(", "),
+            ...Object.fromEntries(
+                filter.indicesWithValues.map(({ indexColumn, values }) => [indexColumn, [...values].sort().join(", ")]),
+            ),
+        },
+        subplotBy,
+        colorBy,
     };
 
     const plotBuilder = new PlotBuilder(groupedData, makePlotData(plotDataOptions));
@@ -138,20 +150,36 @@ export function useBuildPlotAndTable(
     plotBuilder.setUiRevision([plotType, resultName, barSelectorColumn, subplotBy, colorBy, histogramType].join("|"));
 
     // Set highlighted subplots based on hover state
-    const hoveredItem = hoveredRegion ?? hoveredZone ?? hoveredFacies;
+    const dimension = subplotBy.toUpperCase();
+    const hoveredItem =
+        dimension === "ZONE"
+            ? hoveredZone
+            : dimension === "REGION"
+              ? hoveredRegion
+              : dimension === "FACIES"
+                ? hoveredFacies
+                : null;
+    if (dimension === "ZONE") {
+        plotBuilder.setSelectedZones(selectedZones);
+    }
     if (hoveredItem) {
         plotBuilder.setHighlightedSubPlots([hoveredItem]);
     }
 
     const horizontalSpacing = 80 / width;
 
-    const plots = plotBuilder.build(height, width, {
-        horizontalSpacing,
-        showGrid: true,
-        sharedXAxes: sharedXAxis ? "all" : false,
-        sharedYAxes: sharedYAxis ? "all" : false,
-        margin: { t: 20, b: 10, l: 50, r: 20 },
-    });
+    const plots = plotBuilder.build(
+        height,
+        width,
+        {
+            horizontalSpacing,
+            showGrid: true,
+            sharedXAxes: sharedXAxis ? "all" : false,
+            sharedYAxes: sharedYAxis ? "all" : false,
+            margin: { t: 20, b: 10, l: 50, r: 20 },
+        },
+        links,
+    );
 
     // Per-category bars are category means, so the statistics follow the same split. Per-REAL bars are
     // the samples themselves and stay pooled.

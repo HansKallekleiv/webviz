@@ -9,6 +9,7 @@ import "./InplaceVolumesComparison/registerModule";
 import "./InplaceVolumesNew/registerModule";
 import "./InplaceVolumesPlot/registerModule";
 import "./InplaceVolumesTable/registerModule";
+import "./Inspector/registerModule";
 import "./Intersection/registerModule";
 import "./ParameterDistributions/registerModule";
 import "./ParameterResponseCorrelationParallelCoordsPlot/registerModule";

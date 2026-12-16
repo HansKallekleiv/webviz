@@ -2,6 +2,8 @@ import type React from "react";
 
 import type { LayoutAxis } from "plotly.js";
 
+import type { ZoneSelection } from "@framework/LinkedSelection";
+import { LinkedMemberPlot, type MemberLinks } from "@modules/_shared/components/LinkedMemberPlot";
 import { Plot } from "@modules/_shared/components/Plot";
 import type { Figure, MakeSubplotOptions } from "@modules/_shared/Figure";
 import { calcNumRowsAndCols, CoordinateDomain, makeSubplots } from "@modules/_shared/Figure";
@@ -32,6 +34,7 @@ export class PlotBuilder {
     private _axesOptions: { x: Partial<LayoutAxis> | null; y: Partial<LayoutAxis> | null } = { x: null, y: null };
     private _numberFormatAxisOptions: { x: Partial<LayoutAxis>; y: Partial<LayoutAxis> } = { x: {}, y: {} };
     private _highlightedSubPlotNames: string[] = [];
+    private _selectedZones: readonly ZoneSelection[] = [];
     private _histogramType: HistogramType | null = null;
     private _plotType: PlotType | null = null;
     private _showLegend = true;
@@ -72,6 +75,10 @@ export class PlotBuilder {
 
     setHighlightedSubPlots(subPlotNames: string[]): void {
         this._highlightedSubPlotNames = subPlotNames;
+    }
+
+    setSelectedZones(zones: readonly ZoneSelection[]) {
+        this._selectedZones = zones;
     }
 
     /** Zoom and pan are kept while this stays the same, and reset when it changes. */
@@ -158,8 +165,9 @@ export class PlotBuilder {
      * The x axes' automargin and the legend reserve the space below the bottom row, so `options.margin.b`
      * only needs to add some air.
      */
-    build(height: number, width: number, options?: PlotBuilderOptions): React.ReactNode {
+    build(height: number, width: number, options?: PlotBuilderOptions, links?: MemberLinks): React.ReactNode {
         const figure = this.buildFigure(height, width, options ?? {});
+        if (links) return <LinkedMemberPlot links={links} layout={figure.makeLayout()} data={figure.makeData()} />;
         return <Plot layout={figure.makeLayout()} data={figure.makeData()} />;
     }
 
@@ -183,7 +191,7 @@ export class PlotBuilder {
 
         const traces: { row: number; col: number; trace: PlotTrace }[] = [];
         const subplotTitles: string[] = Array(numRows * numCols).fill("");
-        const highlightedSubplots: { row: number; col: number }[] = [];
+        const highlightedSubplots: { row: number; col: number; selected: boolean }[] = [];
 
         for (let row = 1; row <= numRows; row++) {
             for (let col = 1; col <= numCols; col++) {
@@ -195,8 +203,18 @@ export class PlotBuilder {
                 const subplotGroup = subplotGroups[index];
                 subplotTitles[index] = subplotGroup.subplotLabel;
 
-                if (this._highlightedSubPlotNames.includes(subplotGroup.subplotKey)) {
-                    highlightedSubplots.push({ row, col });
+                const selected = this._selectedZones.some(
+                    ({ zone, ensemble }) =>
+                        zone === subplotGroup.subplotKey &&
+                        subplotGroup.colorEntries.some(({ table }) =>
+                            table
+                                .getColumn("ENSEMBLE")
+                                ?.getUniqueValues()
+                                .some((id) => id.toString() === ensemble),
+                        ),
+                );
+                if (selected || this._highlightedSubPlotNames.includes(subplotGroup.subplotKey)) {
+                    highlightedSubplots.push({ row, col, selected });
                 }
 
                 const plotDataArr = this._plotFunction(subplotGroup.colorEntries, subplotGroup.subplotLabel);
@@ -250,13 +268,14 @@ export class PlotBuilder {
             figure.addTrace(trace, row, col);
         }
 
-        for (const { row, col } of highlightedSubplots) {
+        for (const { row, col, selected } of highlightedSubplots) {
             figure.addShape(
                 {
                     type: "rect",
                     line: {
-                        color: "blue",
-                        width: 1,
+                        color: "#252525",
+                        width: 2,
+                        dash: selected ? "solid" : "dash",
                     },
                     x0: 0,
                     x1: 1,

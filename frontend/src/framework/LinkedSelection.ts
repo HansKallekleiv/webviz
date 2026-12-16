@@ -1,0 +1,76 @@
+import React from "react";
+
+import { isEqual, uniqWith } from "lodash-es";
+
+export type EnsembleMember = { ensemble: string; realization: number };
+export type ZoneSelection = { ensemble: string; zone: string };
+export type MemberReadout = {
+    group: "2D Viewer" | "Inplace Volumes" | "Simulation Time Series";
+    provider?: string;
+    description?: string;
+    percentile?: number;
+    unit?: string;
+    source: string;
+    member: EnsembleMember;
+    quantity: string;
+    context: string;
+    value: string;
+};
+
+export class LinkedSelection<T> {
+    private readonly sources = new Map<string, readonly T[]>();
+    private readonly listeners = new Set<() => void>();
+    private snapshot: readonly T[] = [];
+
+    subscribe = (listener: () => void) => {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    };
+
+    getSnapshot = () => this.snapshot;
+
+    publish(source: string, values: readonly T[]) {
+        const previous = this.sources.get(source);
+        if (previous ? isEqual(previous, values) : !values.length) return;
+        if (values.length) {
+            this.sources.set(source, values);
+        } else {
+            this.sources.delete(source);
+        }
+        const next = uniqWith([...this.sources.values()].flat(), isEqual);
+        if (isEqual(next, this.snapshot)) return;
+        this.snapshot = next;
+        this.listeners.forEach((listener) => listener());
+    }
+}
+
+export class DashboardSelections {
+    readonly inspectorFocus = new LinkedSelection<MemberReadout>();
+    readonly members = new LinkedSelection<EnsembleMember>();
+    readonly zones = new LinkedSelection<ZoneSelection>();
+    readonly readouts = new LinkedSelection<MemberReadout>();
+}
+
+export function usePublishSelection<T>(channel: LinkedSelection<T>, source: string, values: readonly T[]) {
+    React.useEffect(() => {
+        channel.publish(source, values);
+    }, [channel, source, values]);
+    React.useEffect(() => () => channel.publish(source, []), [channel, source]);
+}
+
+export function useSelection<T>(channel: LinkedSelection<T>) {
+    return React.useSyncExternalStore(channel.subscribe, channel.getSnapshot);
+}
+
+export function useInspectorFocus(selections: DashboardSelections, source: string) {
+    const channel = selections.inspectorFocus;
+    const getFocus = React.useMemo(() => {
+        let previous: MemberReadout[] = [];
+        return () => {
+            const next = channel.getSnapshot().filter((row) => row.source === source);
+            if (!isEqual(previous, next)) previous = next;
+            return previous;
+        };
+    }, [channel, source]);
+    return React.useSyncExternalStore(channel.subscribe, getFocus);
+}
